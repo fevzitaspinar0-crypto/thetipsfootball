@@ -1,0 +1,815 @@
+// Verbatim from TheTipsFootball f828546 — do not edit formulas here.
+// lib/automatic-sources.ts
+export function teamKey(s) {
+    const key = s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/ß/g, 'ss').replace(/[^a-z0-9]/g, '');
+    const aliases = { fcbarcelona: 'barcelona', fcfamalicao: 'famalicao', fcalverca: 'alverca', alwaslfc: 'alwasl', alahlijeddah: 'alahli', fcbayernmunchen: 'bayernmunich', bayernmunchen: 'bayernmunich', bayern: 'bayernmunich', fcaugsburg: 'augsburg', fsvmainz05: 'mainz', mainz05: 'mainz', '1fsvmainz05': 'mainz', bayer04leverkusen: 'bayerleverkusen', bayerleverkusen: 'bayerleverkusen', borussiadortmund: 'dortmund', borussiamonchengladbach: 'monchengladbach', borussiamgladbach: 'monchengladbach', vflwolfsburg: 'wolfsburg', vflbochum: 'bochum', vfbstuttgart: 'stuttgart', scfreiburg: 'freiburg', svwerderbremen: 'werderbremen', '1fckoln': 'koln', fckoln: 'koln', cologne: 'koln', '1fcunionberlin': 'unionberlin', fcunionberlin: 'unionberlin', rbleipzig: 'rbleipzig', hamburgersv: 'hamburg', fcheidenheim1846: 'heidenheim', '1fcheidenheim1846': 'heidenheim', tsg1899hoffenheim: 'hoffenheim', tsghoffenheim: 'hoffenheim', fcstpauli: 'stpauli' };
+    return aliases[key] || key;
+}
+export const leagueKey = (name) => { const key = typeof name === 'string' ? name.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase() : ''; return key === 'brasileirão série a' ? 'campeonato brasileiro série a' : key; };
+export function exactHistory(rows, fixture, selection, scope, offset = 0) {
+    const cutoff = Math.min(Date.now(), Date.parse(fixture.date));
+    const keys = [teamKey(fixture.home), teamKey(fixture.away)];
+    const isLeague = scope === 'league' || scope === 'leagueExact', league = leagueKey(fixture.league);
+    const sample = rows.filter(r => (!isLeague || !!league && leagueKey(r.league) === league) && (scope === 'league' || r.market === selection.market && r.predicted === selection.predicted.toLowerCase()) && (scope !== 'teams' || keys.includes(teamKey(r.home)) || keys.includes(teamKey(r.away))) && Date.parse(r.date) < cutoff && Date.parse(r.settledAt) < cutoff);
+    const correct = sample.filter(r => r.correct).length;
+    return { leagueKnown: isLeague ? !!league : null, samples: sample.length, correct, rate: sample.length ? Math.round(correct / sample.length * 100) : null, records: sample.slice(offset, offset + 20), offset, nextOffset: offset + 20 < sample.length ? offset + 20 : null };
+}
+// Request-local index: normalize each historical row once, preserving source order.
+export function createHistoryLookup(rows, now = Date.now()) {
+    const buckets = new Map(), summaries = new Map();
+    const key = (scope, ...parts) => JSON.stringify([scope, ...parts]);
+    const add = (k, r) => { let bucket = buckets.get(k); if (!bucket)
+        buckets.set(k, bucket = []); bucket.push(r); };
+    for (const r of rows) {
+        if (!(Date.parse(r.date) < now && Date.parse(r.settledAt) < now))
+            continue;
+        const pick = [r.market, r.predicted], league = leagueKey(r.league);
+        add(key('all', ...pick), r);
+        for (const team of new Set([teamKey(r.home), teamKey(r.away)]))
+            add(key('teams', team, ...pick), r);
+        if (league) {
+            add(key('league', league), r);
+            add(key('leagueExact', league, ...pick), r);
+        }
+    }
+    return (fixture, selection, scope, offset = 0) => {
+        const cutoff = Math.min(now, Date.parse(fixture.date)), league = leagueKey(fixture.league), pick = [selection.market, selection.predicted.toLowerCase()];
+        const keys = scope === 'teams' ? [...new Set([teamKey(fixture.home), teamKey(fixture.away)])].map(t => key(scope, t, ...pick)) : [scope === 'all' ? key(scope, ...pick) : scope === 'league' ? key(scope, league) : key(scope, league, ...pick)];
+        const cacheKey = JSON.stringify([keys, cutoff]);
+        let summary = summaries.get(cacheKey);
+        if (!summary) {
+            // Team buckets overlap. Restore the original history order without double-counting.
+            const members = keys.length > 1 ? new Set(keys.flatMap(k => buckets.get(k) || [])) : null;
+            const source = members ? rows.filter(r => members.has(r)) : (buckets.get(keys[0]) || []);
+            const sample = cutoff === now ? source : source.filter(r => Date.parse(r.date) < cutoff && Date.parse(r.settledAt) < cutoff);
+            const correct = sample.reduce((n, r) => n + (r.correct ? 1 : 0), 0);
+            summary = { sample, correct };
+            summaries.set(cacheKey, summary);
+        }
+        const { sample, correct } = summary;
+        return { leagueKnown: scope === 'league' || scope === 'leagueExact' ? !!league : null, samples: sample.length, correct, rate: sample.length ? Math.round(correct / sample.length * 100) : null, records: sample.slice(offset, offset + 20), offset, nextOffset: offset + 20 < sample.length ? offset + 20 : null };
+    };
+}
+// lib/daily-tip.ts
+export function wilson(correct, n) { if (!n)
+    return 0; const z = 1.96, p = correct / n; return (p + z * z / (2 * n) - z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n))) / (1 + z * z / n); }
+// lib/foot-coupons.ts
+export function evaluateFootPick(market, predicted, h, a) {
+    if (!Number.isInteger(h) || !Number.isInteger(a) || h < 0 || a < 0)
+        return null;
+    const p = predicted.toLowerCase();
+    if (market === '1x2')
+        return p === 'home' ? h > a : p === 'draw' ? h === a : p === 'away' ? h < a : null;
+    if (market === 'dc')
+        return p === '1x' ? h >= a : p === 'x2' ? a >= h : p === '12' ? h !== a : null;
+    if (market === 'btts')
+        return p === 'yes' ? h > 0 && a > 0 : p === 'no' ? h === 0 || a === 0 : null;
+    if (['ou15', 'ou25', 'ou35'].includes(market)) {
+        const line = Number(market.slice(2)) / 10;
+        return p === 'over' ? h + a > line : p === 'under' ? h + a < line : null;
+    }
+    if (market === 'cs' && /^\d+-\d+$/.test(p))
+        return p === h + '-' + a;
+    return null;
+}
+// lib/foot-labels.ts
+export function footPredictionLabel(market, predicted) {
+    const pick = predicted.toLowerCase();
+    const category = { best: 'En iyi tahmin', banker: 'Banko', goals: 'Gol tercihi', result: 'Sonuç tercihi', both: 'KG tercihi', value: 'Değer tercihi' };
+    if (category[market]) {
+        const parts = pick.split('/');
+        return category[market] + ' · ' + (parts.length === 2 ? footPredictionLabel(parts[0], parts[1]) : predicted);
+    }
+    if (market === '1x2')
+        return { home: 'MS 1 · Ev sahibi kazanır', draw: 'MS X · Beraberlik', away: 'MS 2 · Deplasman kazanır' }[pick] || `MS · ${predicted}`;
+    if (market === 'dc')
+        return { '1x': '1X · Ev sahibi veya beraberlik', x2: 'X2 · Beraberlik veya deplasman', '12': '12 · Ev sahibi veya deplasman' }[pick] || `Çifte şans · ${predicted}`;
+    if (market === 'btts')
+        return pick === 'yes' ? 'KG Var' : pick === 'no' ? 'KG Yok' : `KG · ${predicted}`;
+    if (['ou15', 'ou25', 'ou35'].includes(market) && ['over', 'under'].includes(pick))
+        return market.slice(2, 3) + ',' + market.slice(3) + ' ' + (pick === 'over' ? 'Üst' : 'Alt');
+    if (market === 'cs')
+        return 'Skor · ' + predicted;
+    return market + ' · ' + predicted;
+}
+export function unescapeHtml(s) { return s.replace(/&#x([a-f0-9]+);/gi, (_, v) => String.fromCodePoint(parseInt(v, 16))).replace(/&#(\d+);/g, (_, v) => String.fromCodePoint(+v)).replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&apos;|&#39;/g, "'").replace(/&nbsp;/g, ' '); }
+export function parseHtml(html) {
+    const root = { tag: 'root', attrs: {}, children: [], text: '' }, stack = [root];
+    const safe = html.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '').replace(/<!--[\s\S]*?-->/g, '');
+    for (const m of safe.matchAll(/<\/?[a-zA-Z][^>]*>|[^<]+/g)) {
+        const token = m[0];
+        if (!token.startsWith('<')) {
+            stack.at(-1).children.push({ tag: '#text', attrs: {}, children: [], text: unescapeHtml(token) });
+            continue;
+        }
+        const tag = token.match(/^<\/?([\w-]+)/)[1].toLowerCase();
+        if (token.startsWith('</')) {
+            const i = stack.map(n => n.tag).lastIndexOf(tag);
+            if (i > 0)
+                stack.splice(i);
+            continue;
+        }
+        const attrs = {};
+        for (const a of token.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g))
+            attrs[a[1].toLowerCase()] = unescapeHtml(a[2] ?? a[3] ?? a[4]);
+        const node = { tag, attrs, children: [], text: '' };
+        stack.at(-1).children.push(node);
+        if (!/\/>$/.test(token) && !['meta', 'img', 'br', 'hr', 'input', 'link', 'source', 'wbr', 'area', 'embed'].includes(tag))
+            stack.push(node);
+    }
+    return root;
+}
+export function nodes(root, predicate) { const found = []; function visit(n) { if (predicate(n))
+    found.push(n); n.children.forEach(visit); } visit(root); return found; }
+export const hasClass = (n, c) => (n.attrs.class || '').split(/\s+/).includes(c);
+export const textOf = (n) => (n.text + n.children.map(textOf).join('')).replace(/\s+/g, ' ').trim();
+export const byClass = (n, c) => nodes(n, x => hasClass(x, c));
+function validPercent(values, count) { return values.length === count && values.every(v => Number.isFinite(v) && v >= 0 && v <= 100) && Math.abs(values.reduce((a, b) => a + b, 0) - 100) <= 2; }
+export function parseForebet(html) {
+    const root = parseHtml(html), rows = [];
+    // Forebet's public all.js changeDate uses offset = 60 * (cookievalue - 2).
+    // No timezone cookie is sent: server date_bah is the site's default UTC+02:00.
+    for (const n of byClass(root, 'rcnt')) {
+        const home = byClass(n, 'homeTeam')[0], away = byClass(n, 'awayTeam')[0], time = byClass(n, 'date_bah')[0], prob = byClass(n, 'fprc')[0], tip = byClass(n, 'forepr')[0];
+        const stamp = time && textOf(time).match(/^(\d{2})\/(\d{2})\/(\d{4}) (\d{2}:\d{2})$/), values = prob ? nodes(prob, x => x.tag === 'span').map(x => Number(textOf(x))) : [];
+        if (!home || !away || !stamp || !tip || !validPercent(values, 3) || !['1', 'X', '2'].includes(textOf(tip)))
+            continue;
+        const date = `${stamp[3]}-${stamp[2]}-${stamp[1]}T${stamp[4]}:00+02:00`;
+        if (!Number.isFinite(Date.parse(date)))
+            continue;
+        const anchor = nodes(n, x => x.tag === 'a' && !!x.attrs.href && x.attrs.href.includes('/matches/'))[0];
+        const url = new URL(anchor?.attrs.href || '/en/football-predictions', 'https://www.forebet.com');
+        if (url.protocol !== 'https:' || url.hostname !== 'www.forebet.com')
+            continue;
+        rows.push({ home: textOf(home), away: textOf(away), date: new Date(date).toISOString(), values, tip: textOf(tip), url: url.href });
+    }
+    if (!rows.length)
+        throw new Error('Forebet: takım, saat ve MS tahmini doğrulanamadı; sayfa yapısı değişmiş olabilir.');
+    return rows;
+}
+export function parseVitibet(html) {
+    const root = parseHtml(html), rows = [];
+    for (const n of byClass(root, 'livescore-match-row')) {
+        if (n.attrs['data-status'] !== 'scheduled')
+            continue;
+        const teams = byClass(n, 'livescore-team-name').map(textOf), date = byClass(n, 'local-time')[0]?.attrs['data-time'];
+        const values = byClass(n, 'pct-item').map(x => Number(textOf(byClass(x, 'prob-val')[0] || x).replace('%', ''))), tip = byClass(n, 'tip-indicator-circle')[0];
+        if (teams.length !== 2 || !date || !/[+-]\d{2}:\d{2}$|Z$/.test(date) || !Number.isFinite(Date.parse(date)) || !validPercent(values, 3) || !tip)
+            continue;
+        const pick = textOf(tip);
+        if (!['1', 'X', '2', '1X', 'X2', '12'].includes(pick))
+            continue;
+        if (!n.attrs.href)
+            continue;
+        const url = new URL(n.attrs.href, 'https://www.vitibet.com');
+        if (url.protocol !== 'https:' || url.hostname !== 'www.vitibet.com')
+            continue;
+        rows.push({ id: n.attrs['data-fid'], home: teams[0], away: teams[1], date: new Date(date).toISOString(), values, tip: pick, url: url.href });
+    }
+    if (!rows.length && !byClass(root, 'livescore-match-row').length)
+        throw new Error('Vitibet: başlama saati ve tahmini doğrulanmış gelecek maç bulunamadı.');
+    return rows;
+}
+export function parseFootInsights(html) {
+    const root = parseHtml(html), rows = [], seen = new Set();
+    let locked = 0;
+    for (const n of nodes(root, x => x.tag === 'a' && hasClass(x, 'prow'))) {
+        const href = n.attrs.href, time = nodes(n, x => x.tag === 'time')[0]?.attrs.datetime, teams = byClass(n, 'tn').map(textOf);
+        if (!href?.startsWith('/predictions/') || teams.length !== 2 || !time || !/[+-]\d{2}:\d{2}$|Z$/.test(time) || !Number.isFinite(Date.parse(time)) || Date.parse(time) <= Date.now() || seen.has(href))
+            continue;
+        seen.add(href);
+        if (nodes(n, x => x.attrs['data-lock-tip'] !== undefined || hasClass(x, 'is-lock')).length) {
+            locked++;
+            continue;
+        }
+        const description = byClass(n, 'sr-only')[0], prefix = teams[0] + ' vs ' + teams[1] + ' prediction, ';
+        const caption = description ? textOf(description) : '', league = caption.startsWith(prefix) ? caption.slice(prefix.length).match(/^(.*?), (?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d{1,2} [A-Za-z]{3}(?:\.|,)/)?.[1]?.trim() || null : null;
+        const selections = [];
+        for (const [cls, market] of [['mw', 'result'], ['goals', 'goals'], ['btts', 'btts']]) {
+            const cell = byClass(n, cls)[0], sel = cell && byClass(cell, 'x-sel')[0];
+            if (!sel)
+                continue;
+            const selection = parseFootSelection(market, textOf(sel), teams);
+            if (selection) {
+                const trustNode = byClass(cell, 'x-p')[0], m = trustNode && textOf(trustNode).match(/^Trust ([0-9]|10)$/);
+                selections.push({ ...selection, trust: m ? Number(m[1]) : null });
+            }
+        }
+        if (selections.length)
+            rows.push({ home: teams[0], away: teams[1], league, date: new Date(time).toISOString(), url: new URL(href, 'https://footinsights.com').href, selections });
+    }
+    if (!rows.length && !locked)
+        throw new Error('FootInsights halka açık tahmin sayfası doğrulanamadı.');
+    return { rows, locked };
+}
+export function parseFootSelection(market, label, teams) {
+    let code = '', pick = '';
+    if (market === 'result') {
+        const value = label.toLowerCase(), home = teams[0].toLowerCase(), away = teams[1].toLowerCase();
+        code = '1x2';
+        pick = value === home || value === home + ' win' ? 'home' : value === away || value === away + ' win' ? 'away' : value === 'draw' ? 'draw' : '';
+        if (!pick) {
+            code = 'dc';
+            pick = [home + ' or draw', 'draw or ' + home].includes(value) ? '1x' : [away + ' or draw', 'draw or ' + away].includes(value) ? 'x2' : [home + ' or ' + away, away + ' or ' + home].includes(value) ? '12' : '';
+        }
+    }
+    if (market === 'goals') {
+        const m = label.match(/^(Over|Under) (1\.5|2\.5|3\.5)$/);
+        if (m) {
+            code = 'ou' + m[2].replace('.', '');
+            pick = m[1].toLowerCase();
+        }
+    }
+    if (market === 'btts' && ['Yes', 'No'].includes(label)) {
+        code = 'btts';
+        pick = label.toLowerCase();
+    }
+    if (code && pick) {
+        const display = code === '1x2' ? { home: 'MS 1 · Ev sahibi kazanır', draw: 'MS X · Beraberlik', away: 'MS 2 · Deplasman kazanır' }[pick] : code === 'dc' ? { '1x': '1X · Ev sahibi veya beraberlik', x2: 'X2 · Beraberlik veya deplasman', '12': '12 · Ev sahibi veya deplasman' }[pick] : code === 'btts' ? (pick === 'yes' ? 'KG Var' : 'KG Yok') : code.slice(2, 3) + ',' + code.slice(3) + ' ' + (pick === 'over' ? 'Üst' : 'Alt');
+        return { market: code, predicted: pick, label: display, sourceLabel: label };
+    }
+    return null;
+}
+// lib/automatic-sources.ts csvRows
+export function csvRows(csv) {
+    const rows = [];
+    let row = [], value = '', quoted = false;
+    for (let i = 0; i < csv.length; i++) {
+        const c = csv[i];
+        if (c === '"') {
+            if (quoted && csv[i + 1] === '"') {
+                value += '"';
+                i++;
+            }
+            else
+                quoted = !quoted;
+        }
+        else if (c === ',' && !quoted) {
+            row.push(value);
+            value = '';
+        }
+        else if (c === '\n' && !quoted) {
+            row.push(value.replace(/\r$/, ''));
+            rows.push(row);
+            row = [];
+            value = '';
+        }
+        else
+            value += c;
+    }
+    if (value || row.length) {
+        row.push(value.replace(/\r$/, ''));
+        rows.push(row);
+    }
+    if (quoted)
+        throw new Error('CSV tamamlanmamış.');
+    return rows;
+}
+// lib/foot-insights.ts historyRows
+export function historyRows(csv, includePublishedAt = false) {
+    const [header, ...raw] = csvRows(csv);
+    if (!header?.includes('correct') || !header.includes('home_team') || !header.includes('predicted'))
+        throw new Error('FootInsights geçmiş sütunları doğrulanamadı.');
+    const get = (r, k) => r[header.indexOf(k)] || '', seen = new Set(), rows = [];
+    for (const r of raw) {
+        const date = get(r, 'kickoff_utc'), settledAt = get(r, 'settled_at'), correct = get(r, 'correct');
+        if (!['true', 'false'].includes(correct) || !Number.isFinite(Date.parse(date)) || !Number.isFinite(Date.parse(settledAt)) || Date.parse(date) >= Date.now() || Date.parse(settledAt) > Date.now() || Date.parse(settledAt) < Date.parse(date))
+            continue;
+        const market = get(r, 'market'), predicted = get(r, 'predicted').toLowerCase(), home = get(r, 'home_team'), away = get(r, 'away_team'), url = get(r, 'match_url');
+        if (!home || !away || !/^https:\/\/footinsights\.com\/predictions\//.test(url))
+            continue;
+        const key = JSON.stringify([date, teamKey(home), teamKey(away), market, predicted]);
+        if (seen.has(key))
+            continue;
+        seen.add(key);
+        rows.push({ date, settledAt, home, away, league: get(r, 'league').trim() || null, market, predicted, actual: get(r, 'actual'), correct: correct === 'true', score: get(r, 'home_goals') + '–' + get(r, 'away_goals'), url, modelVersion: get(r, 'model_version'), ...(includePublishedAt ? { publishedAt: get(r, 'published_at') } : {}) });
+    }
+    return rows.sort((a, b) => b.date.localeCompare(a.date));
+}
+// lib/manual-analysis.ts
+export const manualPredictionTypes = ['ou15/over', 'ou15/under', 'ou25/over', 'ou25/under', 'ou35/over', 'ou35/under', 'btts/yes', 'btts/no', '1x2/home', '1x2/draw', '1x2/away', 'dc/1x', 'dc/12', 'dc/x2'];
+export const manualCandidateKey = (c) => JSON.stringify([c.fixture.url, c.fixture.date, c.selection.market, c.selection.predicted]);
+// lib/match-archive.ts
+export const archiveMetrics = {
+    homeFormPoints: 'Ev sahibi · son 10 maçta maç başı puan', awayFormPoints: 'Deplasman · son 10 maçta maç başı puan',
+    homeGoals: 'Ev sahibi · maç başı attığı gol', awayGoals: 'Deplasman · maç başı attığı gol',
+    homeConceded: 'Ev sahibi · maç başı yediği gol', awayConceded: 'Deplasman · maç başı yediği gol',
+    homeCleanSheets: 'Ev sahibi · gol yemediği maç (%)', awayCleanSheets: 'Deplasman · gol yemediği maç (%)',
+    homeOver25: 'Ev sahibi · 2,5 Üst biten maç (%)', awayOver25: 'Deplasman · 2,5 Üst biten maç (%)',
+    homeBtts: 'Ev sahibi · karşılıklı gol olan maç (%)', awayBtts: 'Deplasman · karşılıklı gol olan maç (%)',
+    h2hGoals: 'İkili geçmiş · maç başı gol', h2hOver25: 'İkili geçmiş · 2,5 Üst (%)',
+};
+const metricKeys = Object.keys(archiveMetrics);
+const two = (n) => Math.round(n * 100) / 100;
+const team = (s) => s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+export function archiveKey(f) { return f.url.replace(/\/$/, '') + '|' + new Date(f.date).toISOString(); }
+export function validateArchiveFilter(raw) {
+    if (raw === undefined)
+        return;
+    const f = raw;
+    if (!f || !Array.isArray(f.rules) || f.rules.length > 56 || (f.bestOnly !== undefined && f.bestOnly !== true))
+        throw new Error('Maç verisi koşullarını kontrol edin.');
+    const rules = new Map();
+    for (const r of f.rules) {
+        if (!r || !Object.hasOwn(archiveMetrics, r.metric) || !['gte', 'lte', 'between'].includes(r.op) || typeof r.value !== 'number' || !Number.isFinite(r.value) || r.value < 0 || r.value > 100)
+            throw new Error('Geçerli bir maç verisi eşiği girin.');
+        if (r.op === 'between' && (typeof r.max !== 'number' || !Number.isFinite(r.max) || r.max < r.value || r.max > 100))
+            throw new Error('Geçerli bir aralık girin.');
+        const key = r.metric + ':' + r.op, old = rules.get(key);
+        const value = two(r.value);
+        if (!old || (r.op === 'gte' ? value > old.value : value < old.value))
+            rules.set(key, { metric: r.metric, op: r.op, value, ...(r.op === 'between' ? { max: two(r.max) } : {}) });
+    }
+    return rules.size || f.bestOnly ? { rules: [...rules.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, r]) => r), ...(f.bestOnly ? { bestOnly: true } : {}) } : undefined;
+}
+export function archiveRuleMatches(values, r) {
+    const v = values[r.metric];
+    return v !== undefined && (r.op === 'between' ? v >= r.value && v <= r.max : r.op === 'gte' ? v >= r.value : v <= r.value);
+}
+export function archiveFilterMatches(f, s, filter) {
+    return !filter || !!f && (!filter.bestOnly || f.best?.market === s.market && f.best.predicted === s.predicted.toLowerCase()) && filter.rules.every(r => archiveRuleMatches(f.values, r));
+}
+const markets = /^(1x2\/(home|draw|away)|dc\/(1x|12|x2)|ou(15|25|35)\/(over|under)|btts\/(yes|no))$/;
+export function indexMatchArchive(history) {
+    const fixtures = new Map(), byTeam = new Map(), aliases = new Map();
+    function addAlias(short, full) { const k = team(short), v = team(full); if (k && v) {
+        let a = aliases.get(k);
+        if (!a)
+            aliases.set(k, a = new Set());
+        a.add(v);
+    } }
+    for (const row of history) {
+        if (typeof row.score !== 'string' || !/^\d+–\d+$/.test(row.score) || typeof row.url !== 'string' || !/^https:\/\/footinsights\.com\/predictions\/[a-z0-9-]+\/$/.test(row.url))
+            continue;
+        const start = Date.parse(row.date), settledAt = Date.parse(row.settledAt);
+        if (!Number.isFinite(start) || !Number.isFinite(settledAt) || start >= settledAt)
+            continue;
+        const id = archiveKey(row), goals = row.score.split('–').map(Number);
+        let f = fixtures.get(id);
+        if (!f) {
+            f = { id, home: row.home, away: row.away, date: new Date(start).toISOString(), url: row.url, league: row.league, values: {}, settledAt, start, score: row.score, goals };
+            fixtures.set(id, f);
+        }
+        // Conflicting results must not enter form statistics.
+        else if (f.score !== row.score)
+            f.settledAt = Infinity;
+        else if (row.market === 'best' && markets.test(row.predicted) && Date.parse(row.publishedAt) < start && (!f.best || Date.parse(row.publishedAt) < Date.parse(f.best.publishedAt))) {
+            const [market, predicted] = row.predicted.split('/');
+            f.best = { market, predicted, correct: row.correct, publishedAt: row.publishedAt };
+        }
+        if (!f.best && row.market === 'best' && markets.test(row.predicted) && Date.parse(row.publishedAt) < start) {
+            const [market, predicted] = row.predicted.split('/');
+            f.best = { market, predicted, correct: row.correct, publishedAt: row.publishedAt };
+        }
+    }
+    for (const f of fixtures.values()) {
+        if (!Number.isFinite(f.settledAt))
+            continue;
+        for (const name of new Set([team(f.home), team(f.away)])) {
+            let list = byTeam.get(name);
+            if (!list)
+                byTeam.set(name, list = []);
+            list.push(f);
+        }
+        const names = new URL(f.url).pathname.replace(/^\/predictions\/|\/$/g, '').replace(/-\d{4}-\d{2}-\d{2}$/, '').split('-vs-');
+        if (names.length === 2) {
+            addAlias(names[0], f.home);
+            addAlias(names[1], f.away);
+        }
+    }
+    for (const list of byTeam.values())
+        list.sort((a, b) => b.start - a.start || a.id.localeCompare(b.id));
+    function resolve(k) { if (byTeam.has(k))
+        return k; const matches = aliases.get(k); return matches?.size === 1 ? [...matches][0] : k; }
+    function valuesFor(f, cutoff, url) {
+        const values = {}, slug = url?.split('/').at(-2)?.replace(/-\d{4}-\d{2}-\d{2}$/, '').split('-vs-') ?? [];
+        const resolveSide = (name, i) => { const base = resolve(team(name)); return byTeam.has(base) ? base : resolve(team(slug[i] ?? name)); };
+        const home = resolveSide(f.home, 0), away = resolveSide(f.away, 1);
+        for (const [side, k] of [['home', home], ['away', away]]) {
+            const recent = (byTeam.get(k) ?? []).filter(m => m.start < cutoff && m.settledAt < cutoff).slice(0, 10);
+            if (recent.length < 3)
+                continue;
+            const n = recent.length, counts = { FormPoints: 0, Goals: 0, Conceded: 0, CleanSheets: 0, Over25: 0, Btts: 0 };
+            for (const m of recent) {
+                const [scored, conceded] = team(m.home) === k ? m.goals : [m.goals[1], m.goals[0]];
+                counts.FormPoints += scored > conceded ? 3 : scored === conceded ? 1 : 0;
+                counts.Goals += scored;
+                counts.Conceded += conceded;
+                counts.CleanSheets += conceded === 0 ? 100 : 0;
+                counts.Over25 += scored + conceded >= 3 ? 100 : 0;
+                counts.Btts += scored > 0 && conceded > 0 ? 100 : 0;
+            }
+            for (const [name, count] of Object.entries(counts))
+                values[(side + name)] = two(count / n);
+        }
+        const h2h = (byTeam.get(home) ?? []).filter(m => m.start < cutoff && m.settledAt < cutoff && (team(m.home) === away || team(m.away) === away)).slice(0, 10);
+        if (home !== away && h2h.length >= 3) {
+            const totals = h2h.map(m => m.goals[0] + m.goals[1]);
+            values.h2hGoals = two(totals.reduce((a, b) => a + b, 0) / h2h.length);
+            values.h2hOver25 = two(totals.filter(v => v >= 3).length / h2h.length * 100);
+        }
+        return values;
+    }
+    function historical(row) {
+        const { goals, settledAt, start, ...f } = row;
+        return { ...f, values: valuesFor(row, start, row.url) };
+    }
+    return { fixtures, valuesFor, historical };
+}
+export const minArchiveExamples = 2;
+export function archiveSupportPercent(value = 75) {
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 1 || value > 100)
+        throw new Error('Örneklerde görülme oranı %1–100 arasında olmalı.');
+    return value;
+}
+export function archiveSupportMinimum(count, percent = 75) { return Math.max(1, Math.ceil(count * archiveSupportPercent(percent) / 100)); }
+export function deriveArchiveRules(fixtures, percent = 75) {
+    if (fixtures.length < minArchiveExamples || new Set(fixtures.map(f => f.id)).size !== fixtures.length)
+        throw new Error('En az iki farklı arşiv maçı seçin.');
+    const minimum = archiveSupportMinimum(fixtures.length, percent);
+    return metricKeys.flatMap(metric => {
+        const values = fixtures.map(f => f.values[metric]).filter((n) => n !== undefined).sort((a, b) => a - b);
+        if (values.length < minimum)
+            return [];
+        const preferLow = metric.endsWith('Conceded'), op = preferLow ? 'lte' : 'gte', value = preferLow ? values[minimum - 1] : values[values.length - minimum];
+        const matched = values.filter(v => preferLow ? v <= value : v >= value).length;
+        let start = 0;
+        for (let i = 1; i + minimum <= values.length; i++)
+            if (values[i + minimum - 1] - values[i] < values[start + minimum - 1] - values[start])
+                start = i;
+        const low = values[start], high = values[start + minimum - 1];
+        return [{ metric, op, value, matched, missing: fixtures.length - values.length, range: { value: low, max: high, matched: values.filter(v => v >= low && v <= high).length } }];
+    });
+}
+export function archiveReference(examples, filter) {
+    const reference = {};
+    for (const { metric } of filter.rules) {
+        const values = examples.flatMap(f => f.values[metric] === undefined ? [] : [f.values[metric]]).sort((a, b) => a - b);
+        if (!values.length)
+            continue;
+        const middle = Math.floor(values.length / 2), center = values.length % 2 ? values[middle] : (values[middle - 1] + values[middle]) / 2;
+        reference[metric] = { center, scale: Math.max(values.at(-1) - values[0], Math.abs(center) * .1, .1) };
+    }
+    return reference;
+}
+export function scoreArchiveMatch(f, selection, filter, reference = {}) {
+    const checks = filter.rules.map(rule => {
+        const value = f.values[rule.metric];
+        const state = value === undefined ? 'missing' : archiveRuleMatches(f.values, rule) ? 'matched' : 'missed';
+        return { rule, value, state };
+    });
+    const best = !filter.bestOnly ? null : !f.best ? 'missing' : f.best.market === selection.market && f.best.predicted === selection.predicted.toLowerCase() ? 'matched' : 'missed';
+    const total = checks.length + Number(best !== null), matched = checks.filter(c => c.state === 'matched').length + Number(best === 'matched');
+    const metrics = [...new Set(filter.rules.map(rule => rule.metric))].filter(metric => reference[metric]);
+    const distance = metrics.length ? metrics.reduce((sum, metric) => {
+        const { center, scale } = reference[metric], value = f.values[metric];
+        return sum + (value === undefined ? 1 : Math.min(1, Math.abs(value - center) / scale));
+    }, 0) / metrics.length : null;
+    return { checks, best, total, matched, score: total ? two(matched * 100 / total) : 0, distance };
+}
+export function archiveListCounts(matches) {
+    return matches.reduce((totals, m) => { totals[m.status]++; return totals; }, { pending: 0, won: 0, lost: 0 });
+}
+function verifiedArchiveBest(best, date) {
+    return !!best && Date.parse(best.publishedAt ?? '') < Date.parse(date) && markets.test(best.market + '/' + best.predicted);
+}
+export function archiveListMatch(f) {
+    const { id, home, away, date, url, league } = f, { score, matched, total } = f.fit;
+    const best = verifiedArchiveBest(f.best, date) ? { market: f.best.market, predicted: f.best.predicted, publishedAt: f.best.publishedAt } : undefined;
+    const first = f.selections?.[0], pick = first && markets.test(first.market + '/' + first.predicted) ? { market: first.market, predicted: first.predicted, label: first.label, trust: Number.isInteger(first.trust) ? first.trust : null } : undefined;
+    const couponPicks = f.couponPicks?.filter(p => markets.test(p.market + '/' + p.predicted)).map(({ market, predicted, label, trust, conditionFit }) => ({ market, predicted, label, conditionFit, trust: Number.isInteger(trust) ? trust : null }));
+    return { id, home, away, date, url, league, fit: { score, matched, total }, ...(couponPicks?.length ? { couponPicks } : {}), ...(pick ? { firstPick: pick } : {}), ...(best ? { best } : {}), status: 'pending' };
+}
+export function settleArchiveList(matches, index, now = Date.now()) {
+    return matches.map(match => {
+        const source = index.fixtures.get(match.id);
+        if (!source || !(Date.parse(match.date) < now && source.settledAt <= now))
+            return match;
+        const published = verifiedArchiveBest(source.best, match.date) ? source.best : undefined;
+        const best = match.best ?? published;
+        // A later feed may show a different pick. Do not change one already saved,
+        // or apply the verdict for that different pick to the saved selection.
+        const compatible = best && published && best.market === published.market && best.predicted === published.predicted;
+        const status = compatible && typeof published.correct === 'boolean' ? (published.correct ? 'won' : 'lost') : match.status;
+        return { ...match, ...(source.score ? { score: source.score } : {}), ...(best ? { best } : {}), status };
+    });
+}
+export const archiveHistoryScopes = ['teams', 'all', 'league', 'leagueExact'];
+export const archiveHistoryLabels = { teams: 'Takımların geçmişinde aynı tahmin', all: 'Genel geçmişte aynı tahmin', league: 'Lig geçmişi', leagueExact: 'Aynı ligde aynı tahmin' };
+export function validateArchiveHistory(raw) {
+    if (raw === undefined)
+        return;
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw))
+        throw new Error('Geçmiş eşiklerini kontrol edin.');
+    const { scopes, minTrust } = raw;
+    if (!scopes || typeof scopes !== 'object' || Array.isArray(scopes) || Object.keys(scopes).some(k => !archiveHistoryScopes.includes(k)))
+        throw new Error('Geçerli geçmiş ölçütü seçin.');
+    const clean = { scopes: {} };
+    if (minTrust !== undefined) {
+        if (!Number.isInteger(minTrust) || minTrust < 0 || minTrust > 10)
+            throw new Error('Trust 0–10 arasında olmalı.');
+        clean.minTrust = minTrust;
+    }
+    for (const key of archiveHistoryScopes)
+        if (scopes[key] !== undefined) {
+            const v = scopes[key];
+            if (!v || !Number.isInteger(v.samples) || v.samples < 1 || v.samples > 1000000 || [v.rate, v.wilson].some(n => typeof n !== 'number' || !Number.isFinite(n) || n < 0 || n > 100))
+                throw new Error('Geçmiş eşiklerini kontrol edin.');
+            clean.scopes[key] = { samples: v.samples, rate: v.rate, wilson: v.wilson };
+        }
+    return clean.minTrust !== undefined || Object.keys(clean.scopes).length ? clean : undefined;
+}
+export function checkArchiveHistory(f, pick, filter, lookup, wilson) {
+    const evidence = {}, conditions = [];
+    let passed = true;
+    if (filter)
+        for (const key of archiveHistoryScopes) {
+            const threshold = filter.scopes[key];
+            if (!threshold)
+                continue;
+            const h = lookup(f, pick, key);
+            if (!h.samples || h.leagueKnown === false) {
+                passed = false;
+                conditions.push({ label: archiveHistoryLabels[key], state: 'missing' });
+                continue;
+            }
+            const rate = h.correct / h.samples * 100, lower = wilson(h.correct, h.samples) * 100;
+            evidence[key] = { samples: h.samples, correct: h.correct, rate: two(rate), wilson: two(lower) };
+            const met = h.samples >= threshold.samples && rate >= threshold.rate && lower >= threshold.wilson;
+            conditions.push({ label: archiveHistoryLabels[key], state: met ? 'matched' : 'missed', detail: `${h.samples}/${threshold.samples} kayıt · Başarı %${two(rate)} / %${threshold.rate} · Wilson %${two(lower)} / %${threshold.wilson}` });
+            if (!met)
+                passed = false;
+        }
+    const missingTrust = filter?.minTrust !== undefined && !Number.isInteger(pick.trust);
+    const trustOkay = filter?.minTrust === undefined || !missingTrust && pick.trust >= filter.minTrust;
+    if (filter?.minTrust !== undefined)
+        conditions.push({ label: `En düşük Trust: ${filter.minTrust}/10`, state: missingTrust ? 'missing' : trustOkay ? 'matched' : 'missed', detail: missingTrust ? undefined : `${pick.trust}/10` });
+    return { passed: passed && trustOkay, missingTrust, evidence, conditions };
+}
+export function archivePublishedPicks(history, start, end) {
+    const picks = new Map();
+    for (const row of history) {
+        const kickoff = Date.parse(row.date);
+        if (!(kickoff >= start && kickoff < end && Date.parse(row.publishedAt) < kickoff) || typeof row.predicted !== 'string')
+            continue;
+        const pick = row.predicted.includes('/') ? row.predicted : row.market + '/' + row.predicted;
+        if (!markets.test(pick))
+            continue;
+        const key = archiveKey(row), [market, predicted] = pick.split('/');
+        let list = picks.get(key);
+        if (!list)
+            picks.set(key, list = new Map());
+        if (!list.has(pick))
+            list.set(pick, { market, predicted, trust: null });
+    }
+    return picks;
+}
+export function archiveMinScore(value) {
+    if (value === undefined)
+        return undefined;
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 100)
+        throw new Error('En az eşleşme puanı 0–100 arasında olmalı.');
+    return two(value);
+}
+// Compare the effective rules and thresholds. The sample matches and their
+// reference values are specific to an analysis, as are its date and name.
+export function archiveCouponFilterSignature(settings) {
+    if (!settings)
+        return null;
+    try {
+        const filter = validateArchiveFilter(settings.filter), history = validateArchiveHistory(settings.historyFilter), minScore = archiveMinScore(settings.minScore);
+        return filter || history ? JSON.stringify([filter ?? null, history ?? null, minScore ?? 0]) : null;
+    }
+    catch {
+        return null;
+    }
+}
+const archiveDayFormatter = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul' });
+export function archiveFixtureDay(value) { return archiveDayFormatter.format(value); }
+export function archiveExampleDays(now = Date.now()) {
+    return Array.from({ length: 90 }, (_, i) => archiveFixtureDay(now - i * 86400000));
+}
+export function filterArchiveExamples(rows, types, onlyWon) {
+    const wanted = new Set(types);
+    return rows.filter(f => (!onlyWon || f.best?.correct === true) && (!wanted.size || !!f.best && wanted.has(f.best.market + '/' + f.best.predicted.toLowerCase())));
+}
+// Port of app/api/match-archive/route.ts (derive/search/save-coupon) and lib/foot-account.ts
+// for the browser. Logic kept line-for-line; storage handled by the page.
+const istDay=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Istanbul'});
+export function decodeHistory(h){
+ const out=new Array(h.rows.length);
+ for(let i=0;i<h.rows.length;i++){
+  const r=h.rows[i],d=h.t0+r[0]*60000,[market,predicted]=h.picks[r[6]].split('|'),league=h.leagues[r[5]];
+  const row={date:new Date(d).toISOString(),settledAt:new Date(d+r[1]).toISOString(),home:h.teams[r[3]],away:h.teams[r[4]],league:league==='\u0000'?null:league,market,predicted,correct:r[7]===1,score:h.scores[r[8]],url:'https://footinsights.com/predictions/'+h.urls[r[9]],modelVersion:h.models[r[10]]};
+  row.publishedAt=r[2]===null?'':new Date(d+r[2]).toISOString();
+  out[i]=row;
+ }
+ return out;
+}
+// lib/foot-account.ts accountFootRows (snapshot passed in)
+export function accountFootRows(data,now=Date.now()){
+ const captured=Date.parse(data?.capturedAt),expired=!Number.isFinite(captured)||captured>now+120000||now-captured>7*86400000;
+ const rows=[],rejected=[];
+ if(expired)return {rows,capturedAt:data?.capturedAt||null,expired,observed:data?.rows?.length||0,rejected};
+ for(const raw of data.rows||[]){
+  if(!Array.isArray(raw)||![8,9].includes(raw.length))continue;const [home,away,date,path,league,result,goals,btts,trusts]=raw;
+  if([home,away,date,path].some(x=>typeof x!=='string'||!x.length)||!/(?:Z|[+-]\d{2}:\d{2})$/i.test(date)||!Number.isFinite(Date.parse(date))||Date.parse(date)<=now||Date.parse(date)<=captured)continue;
+  const stamp=path.match(/^\/predictions\/[a-z0-9-]+-(\d{4}-\d{2}-\d{2})\/$/)?.[1];
+  if(!stamp||!Number.isFinite(Date.parse(stamp))||Math.abs(Date.parse(stamp)-Date.parse(date.slice(0,10)))>86400000){rejected.push({home,away,date,reason:'Kaynak bağlantısındaki tarih ile başlama tarihi çelişiyor.'});continue;}
+  const selections=[['result',result],['goals',goals],['btts',btts]].flatMap(([kind,label])=>typeof label==='string'?(()=>{const s=parseFootSelection(kind,label,[home,away]);if(!s)return [];const t=trusts?.[kind];return [{...s,trust:Number.isInteger(t)&&t>=0&&t<=10?t:null}];})():[]);
+  if(!selections.length)continue;
+  rows.push({home,away,date:new Date(date).toISOString(),url:'https://footinsights.com'+path,league:typeof league==='string'?league:null,selections,capturedAt:data.capturedAt,entryMode:'account_import'});
+ }
+ const unique=[...new Map(rows.map(r=>[JSON.stringify([r.home,r.away,r.date]),r])).values()];
+ return {rows:unique,capturedAt:data.capturedAt,expired:false,observed:data.rows.length,rejected};
+}
+export function createStore(history,snapshot){
+ const archive=indexMatchArchive(history);
+ return {history,snapshot,archive,istDay};
+}
+// GET ?dates=… → example fixtures
+export function exampleFixtures(S,days){
+ const allowed=new Set(archiveExampleDays());
+ if(days.length>90||days.some(d=>!allowed.has(d)))throw new Error('Örnek maçlar için son 90 günden tarih seçin.');
+ const selectedDays=new Set(days);
+ const ordered=[...S.archive.fixtures.values()].filter(f=>Number.isFinite(f.settledAt)&&(!selectedDays.size||selectedDays.has(istDay.format(f.start)))).sort((a,b)=>b.start-a.start);
+ const rows=selectedDays.size?ordered:ordered.slice(0,40);
+ return rows.map(f=>S.archive.historical(f));
+}
+export function deriveFromExamples(S,ids,supportPercent){
+ if(!Array.isArray(ids)||ids.length<minArchiveExamples||new Set(ids).size!==ids.length)throw new Error('En az iki farklı arşiv maçı seçin.');
+ const sp=archiveSupportPercent(supportPercent);
+ const examples=ids.map(id=>{const f=S.archive.fixtures.get(id);if(!f||!Number.isFinite(f.settledAt))throw new Error('Örnek maçlardan biri arşivde bulunamadı.');return S.archive.historical(f);});
+ return {suggestions:deriveArchiveRules(examples,sp),bestCount:examples.filter(f=>f.best?.correct===true).length,examples};
+}
+// body: {analysisDate, ids, filter, historyFilter, minScore, rangeMode, supportPercent, filterName}; preset: saved filter (optional)
+export function archiveSearch(S,body,preset){
+ const now=Date.now(),today=istDay.format(now);
+ const validDay=v=>typeof v==='string'&&/^\d{4}-\d\d-\d\d$/.test(v)&&Number.isFinite(Date.parse(v+'T00:00:00Z'))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v;
+ if(body.analysisDate!==undefined&&!validDay(body.analysisDate))throw new Error('Geçerli bir analiz tarihi seçin.');
+ const analysisDate=body.analysisDate??today,historicalDay=analysisDate<today;
+ const archive=S.archive;
+ const idsList=preset?.ids??body.ids??[];
+ if(!Array.isArray(idsList)||(idsList.length!==0&&idsList.length<minArchiveExamples)||new Set(idsList).size!==idsList.length)throw new Error('En az iki farklı arşiv maçı seçin.');
+ const historical=f=>archive.historical(f);
+ const selected=idsList.flatMap(id=>{const f=archive.fixtures.get(id);return f&&Number.isFinite(f.settledAt)?[f]:[];});
+ if(!preset&&selected.length!==idsList.length)throw new Error('Örnek maçlardan biri arşivde bulunamadı.');
+ const supportPercent=archiveSupportPercent(preset?.supportPercent??body.supportPercent);
+ let filter=validateArchiveFilter(preset?.filter??body.filter);
+ if(!preset&&body.rangeMode===true&&filter?.rules.some(r=>r.op!=='between')){
+  const ranges=selected.length>=minArchiveExamples?deriveArchiveRules(selected.map(historical),supportPercent):[];
+  filter=validateArchiveFilter({...filter,rules:filter.rules.map(rule=>{
+   if(rule.op==='between')return rule;
+   const range=ranges.find(r=>r.metric===rule.metric)?.range;
+   if(!range)throw new Error('Aralık belirlemek için bu koşula ait yeterli örnek maç verisi yok.');
+   return {metric:rule.metric,op:'between',value:range.value,max:range.max};
+  })});
+ }
+ const historyFilter=validateArchiveHistory(preset?preset.historyFilter:body.historyFilter);
+ if(!filter&&!historyFilter)throw new Error('En az bir arşiv, geçmiş veya Trust koşulu seçin.');
+ const minScore=archiveMinScore(preset?preset.minScore:body.minScore);
+ const rangeMode=preset?preset.rangeMode===true:body.rangeMode===true;
+ const useFilter=filter??{rules:[]};
+ const reference=preset?.reference??archiveReference(selected.map(historical),useFilter);
+ const start=Date.parse(analysisDate+'T00:00:00+03:00'),end=start+86400000;
+ const lookup=Object.values(historyFilter?.scopes??{}).some(Boolean)?createHistoryLookup(S.history,historicalDay?start:now):()=>({samples:0,correct:0});
+ const historicPicks=historicalDay?archivePublishedPicks(S.history,start,end):null;
+ const upcoming=accountFootRows(S.snapshot,now);
+ const fixtures=historicPicks?[...archive.fixtures.values()].filter(f=>f.start>=start&&f.start<end&&Number.isFinite(f.settledAt)).map(f=>({...f,selections:[...(historicPicks.get(f.id)??new Map()).values()]})):upcoming.rows.filter(f=>Date.parse(f.date)>now&&istDay.format(new Date(f.date))===analysisDate);
+ let missingTrust=0,checked=0;
+ const rankedMatches=fixtures.flatMap(f=>{
+  const id=archiveKey(f),cutoff=historicalDay?start:Math.min(now,Date.parse(f.capturedAt)||now);
+  const values=archive.valuesFor(f,cutoff,f.url);
+  const fixture={id,home:f.home,away:f.away,date:f.date,url:f.url,league:f.league,values,best:historicPicks?f.best:undefined};
+  const evidenceByPick=new Map(),conditionsByPick=new Map();
+  const picks=f.selections.flatMap(pick=>{
+   checked++;
+   const gate=checkArchiveHistory(f,pick,historyFilter,lookup,wilson);
+   evidenceByPick.set(pick,gate.evidence);conditionsByPick.set(pick,gate.conditions);
+   if(gate.missingTrust)missingTrust++;
+   if(!gate.passed)return [];
+   return [{pick,gate,fit:scoreArchiveMatch(fixture,pick,useFilter,reference)}];
+  }).sort((a,b)=>b.fit.matched-a.fit.matched||(b.pick.trust??-1)-(a.pick.trust??-1));
+  const top=picks[0];
+  if(!top||filter&&!top.fit.matched)return [];
+  const gateCount=Object.keys(historyFilter?.scopes??{}).length+Number(historyFilter?.minTrust!==undefined);
+  const total=top.fit.total+gateCount,matched=top.fit.matched+gateCount;
+  const selections=picks.filter(p=>p.fit.matched===top.fit.matched).map(({pick,gate})=>{
+   const scores=historicalDay&&f.score?String(f.score).split('–').map(Number):[];
+   const correctness=scores.length===2?evaluateFootPick(pick.market,pick.predicted,scores[0],scores[1]):null;
+   return {...pick,label:pick.label||footPredictionLabel(pick.market,pick.predicted),history:gate.evidence,...(correctness===null?{}:{outcome:{score:f.score,correct:correctness}})};
+  });
+  const options=f.selections.map(p=>{
+   const fit=scoreArchiveMatch(fixture,p,useFilter,reference);
+   const conditions=fit.checks.map(({rule,value,state})=>({
+    label:archiveMetrics[rule.metric]+' '+(rule.op==='between'?`${rule.value}–${rule.max}`:`${rule.op==='gte'?'≥':'≤'} ${rule.value}`),state,detail:value===undefined?undefined:`Maç değeri: ${value}`
+   }));
+   if(fit.best)conditions.push({label:'Best Tip',state:fit.best});
+   conditions.push(...(conditionsByPick.get(p)??[]));
+   const total=conditions.length,matched=conditions.filter(c=>c.state==='matched').length;
+   // Evidence for every enabled scope, also when the pick failed the gate (shown as "Veri yok" when absent).
+   return {...p,label:p.label||footPredictionLabel(p.market,p.predicted),history:evidenceByPick.get(p),conditionFit:{conditions,total,matched,score:total?Math.round(matched*10000/total)/100:0}};
+  });
+  const byKey=new Map(options.map(p=>[p.market+'/'+p.predicted,p]));
+  const optionMap=new Map();
+  for(const p of [...selections,...options]){const key=p.market+'/'+p.predicted;if(!optionMap.has(key))optionMap.set(key,byKey.get(key)??p);}
+  const couponPicks=historicalDay?undefined:[...optionMap.values()].slice(0,3);
+  return [{...fixture,fit:{...top.fit,score:total?Math.round(matched*10000/total)/100:0,matched,total},selections,couponPicks}];
+ }).sort((a,b)=>b.fit.matched-a.fit.matched||(a.fit.distance??Infinity)-(b.fit.distance??Infinity)||a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
+ const matches=[...new Map(rankedMatches.filter(f=>minScore===undefined||f.fit.score>=minScore).map(f=>[f.id,f])).values()];
+ const settings={searchDate:analysisDate,filterName:preset?.name??(typeof body.filterName==='string'&&body.filterName.trim()&&body.filterName.length<=60?body.filterName:'Arşiv araması'),filter,historyFilter,minScore,rangeMode,supportPercent,ids:idsList,reference};
+ return {lookupNow:historicalDay?start:now,matches,listMatches:historicalDay?[]:matches.map(f=>archiveListMatch(f)),settings,filter,historyScopes:archiveHistoryScopes.filter(scope=>!!historyFilter?.scopes[scope]),analysisDate,historical:historicalDay,checked,missingTrust,upcomingExpired:upcoming.expired};
+}
+// action 'save-archive-coupon' (coupon built from a search's list matches)
+export function buildArchiveCoupon(search,requested,chosenPicks,groupName){
+ const payload={...search.settings,matches:search.listMatches};
+ if(!payload.matches.length||payload.matches.some(m=>!m.firstPick))throw new Error('Bu aramada ilk tahminler kayıtlı değil. Seçilen günü yeniden analiz et.');
+ if(requested!==undefined&&(!Array.isArray(requested)||!requested.length||new Set(requested).size!==requested.length))throw new Error('En az bir maç seçin.');
+ const chosen=new Set(requested),matches=requested===undefined?payload.matches:payload.matches.filter(m=>chosen.has(m.id));
+ if(requested!==undefined&&matches.length!==chosen.size)throw new Error('Arama sonucunda olmayan maç seçildi.');
+ chosenPicks=chosenPicks??{};
+ const key=p=>p.market+'/'+p.predicted;
+ const selected=matches.map(m=>{
+  const options=m.couponPicks??[m.firstPick],keys=chosenPicks[m.id]??[];
+  if(!Array.isArray(keys)||keys.length>3||new Set(keys).size!==keys.length||keys.some(k=>!options.some(p=>key(p)===k)))throw new Error('Bu maç için geçerli tahminleri seçin.');
+  return keys.length?options.filter(p=>keys.includes(key(p))):[options.find(p=>key(p)===key(m.firstPick))??m.firstPick];
+ });
+ const legs=matches.flatMap((m,i)=>selected[i].map(p=>{
+  const {home,away,date,url,league}=m,fixture={home,away,date,url,league};
+  const {conditionFit,...pick}=p,selection={...pick,label:p.label||footPredictionLabel(p.market,p.predicted)};
+  const archiveFit=conditionFit??m.fit;
+  return {key:manualCandidateKey({fixture,selection}),fixture,selection,score:archiveFit.score,archiveFit};
+ }));
+ const filterName=groupName??payload.filterName;
+ return {kind:'manual-analysis-coupon',date:payload.searchDate,archiveSearch:{filterName,searchDate:payload.searchDate,filter:payload.filter,historyFilter:payload.historyFilter,minScore:payload.minScore,rangeMode:payload.rangeMode,supportPercent:payload.supportPercent,ids:payload.ids,reference:payload.reference},legs};
+}
+// lib/automatic-results.ts automaticScore + lib/manual-coupon-results.ts status rule
+export function legScore(leg,home,away,manual,now=Date.now(),sourceLabel){
+ if(![home,away].every(n=>Number.isInteger(n)&&n>=0&&n<=99))throw new Error('Skorlar 0–99 arasında tam sayı olmalı.');
+ if(!Number.isFinite(Date.parse(leg.fixture?.date))||Date.parse(leg.fixture.date)>now)throw new Error('Başlamamış veya tarihi doğrulanamayan maça skor girilemez.');
+ const won=evaluateFootPick(leg.selection.market,leg.selection.predicted,home,away);
+ if(won===null)throw new Error('Bu tahmin türü skorla değerlendirilemiyor.');
+ return {status:won?'won':'lost',score:`${home} – ${away}`,home,away,manual,source:manual?'Elle girildi':(sourceLabel||'FootInsights CSV'),checkedAt:new Date(now).toISOString()};
+}
+const hasScore=r=>Number.isInteger(r?.home)&&Number.isInteger(r?.away)&&r.home>=0&&r.home<=99&&r.away>=0&&r.away<=99&&['won','lost'].includes(r.status);
+export function couponStatus(c,matches){
+ const results=(c.legs||[]).map(l=>matches[manualCandidateKey(l)]);
+ return results.some(r=>hasScore(r)&&r.status==='lost')?'lost':results.length>0&&results.every(r=>hasScore(r)&&r.status==='won')?'won':'pending';
+}
+// Settle from FootInsights archive scores. Manual scores are kept.
+// pageScores: Map(url → {home_goals,away_goals}) of full-time scores read from the FootInsights predictions page (robot).
+export function settleCoupon(S,c,previous,now=Date.now(),pageScores){
+ const matches={...(previous.matches||{})};let updated=0,missing=0;
+ for(const leg of c.legs||[]){
+  const k=manualCandidateKey(leg);if(matches[k]?.manual)continue;
+  const f=S.archive.fixtures.get(archiveKey(leg.fixture));
+  let h,a,src;
+  if(f&&Number.isFinite(f.settledAt)&&f.settledAt<=now&&f.score){[h,a]=f.score.split('–').map(Number);src='FootInsights CSV';}
+  else{const p=pageScores?.get(leg.fixture?.url);if(p){h=p.home_goals;a=p.away_goals;src='FootInsights sayfası';}}
+  if(src===undefined){missing++;continue;}
+  const before=JSON.stringify([matches[k]?.home,matches[k]?.away,matches[k]?.status]);
+  try{matches[k]=legScore(leg,h,a,false,now,src);if(JSON.stringify([h,a,matches[k].status])!==before)updated++;}catch{missing++;}
+ }
+ return {result:{...previous,matches,status:couponStatus(c,matches),updatedAt:new Date(now).toISOString()},updated,missing};
+}
+export function manualScore(c,previous,key,home,away,now=Date.now()){
+ const leg=(c.legs||[]).find(l=>manualCandidateKey(l)===key);if(!leg)throw new Error('Kupondaki maç bulunamadı.');
+ const matches={...(previous.matches||{}),[key]:legScore(leg,home,away,true,now)};
+ return {...previous,matches,status:couponStatus(c,matches),updatedAt:new Date(now).toISOString()};
+}
+// v3: page upload helpers. A saved FootInsights predictions page → snapshot rows in lib/foot-account-data.json format.
+export function cleanFootHtml(html){return html.replace(/­|&shy;/g,'');}
+export function pageLeagues(html){const lg=new Map();for(const sec of html.split(/<section\b/).slice(1)){const n=sec.match(/<h3 class="n">([^<]*)<\/h3>/)?.[1];if(!n)continue;for(const m of sec.matchAll(/href="(\/predictions\/[a-z0-9-]+\/)"/g))if(!lg.has(m[1]))lg.set(m[1],unescapeHtml(n).trim());}return lg;}
+export function snapshotFromPage(rawHtml,capturedAt){
+ const html=cleanFootHtml(rawHtml),page=parseFootInsights(html),lg=pageLeagues(html);
+ const kind=m=>m==='1x2'||m==='dc'?'result':m==='btts'?'btts':'goals';
+ const rows=page.rows.map(r=>{const path=new URL(r.url).pathname,by={},trust={};for(const s of r.selections){by[kind(s.market)]=s.sourceLabel;if(Number.isInteger(s.trust))trust[kind(s.market)]=s.trust;}
+  return [r.home,r.away,r.date,path,r.league??lg.get(path)??null,by.result??null,by.goals??null,by.btts??null,trust];});
+ return {capturedAt,meta:{mode:'saved signed-in page',source:'https://footinsights.com/predictions/',locked:page.locked},rows,stats:{matches:rows.length,selections:page.rows.reduce((n,r)=>n+r.selections.length,0),withTrust:page.rows.reduce((n,r)=>n+r.selections.filter(s=>Number.isInteger(s.trust)).length,0),locked:page.locked}};
+}
+// HTML inside a Safari .webarchive (binary plist keeps the main page bytes unchanged)
+export function htmlFromWebArchive(bytes){
+ const u8=bytes instanceof Uint8Array?bytes:new Uint8Array(bytes),dec=new TextDecoder('utf-8');
+ const head=dec.decode(u8.subarray(0,8));
+ if(!head.startsWith('bplist')){return dec.decode(u8);}
+ const lo=c=>c>=65&&c<=90?c+32:c,find=(needle,from=0)=>{const n=new TextEncoder().encode(needle);outer:for(let i=from;i<=u8.length-n.length;i++){for(let j=0;j<n.length;j++)if(lo(u8[i+j])!==n[j])continue outer;return i;}return -1;};
+ const start=find('<!doctype html');if(start<0)throw new Error('Arşivde sayfa bulunamadı.');
+ const end=find('</html>',start);if(end<0)throw new Error('Arşivdeki sayfa eksik.');
+ return dec.decode(u8.subarray(start,end+7));
+}
+
+// Full-time scores from a FootInsights predictions page. Extra time / penalties / live / postponed rows are skipped.
+export function finishedScoresFromPage(rawHtml,checkedAt){
+ const html=cleanFootHtml(rawHtml),out=new Map();
+ for(const m of html.matchAll(/<a href="(\/predictions\/[a-z0-9-]+-\d{4}-\d{2}-\d{2}\/)"[^>]*>([\s\S]*?)<\/a>\s*<\/li>/g)){
+  const [,path,body]=m;if(out.has(path))continue;
+  if(!/<span class="ft">FT<\/span>/.test(body))continue;
+  const sc=[...body.matchAll(/<span class="sc tnum[^"]*">(\d{1,2})<\/span>/g)].map(x=>+x[1]);
+  const tn=[...body.matchAll(/<span class="tn[^"]*">([^<]+)<\/span>/g)].map(x=>unescapeHtml(x[1]).trim());
+  if(sc.length!==2||tn.length<2)continue;
+  const sr=body.match(/<span class="sr-only">([^<]*?)\s(\d{1,2})–(\d{1,2})\s/);
+  if(sr&&(+sr[2]!==sc[0]||+sr[3]!==sc[1]))continue;
+  out.set(path,{url:'https://footinsights.com'+path,home:tn[0],away:tn[1],home_goals:sc[0],away_goals:sc[1],checkedAt});
+ }
+ return [...out.values()];
+}
