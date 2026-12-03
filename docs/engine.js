@@ -813,3 +813,97 @@ export function finishedScoresFromPage(rawHtml,checkedAt){
  }
  return [...out.values()];
 }
+
+// ---------- v8: coupon analysis (descriptive statistics over saved coupons; formulas above unchanged) ----------
+const metricKeysA=Object.keys(archiveMetrics);
+const r2=n=>Math.round(n*100)/100,trn=n=>String(r2(n)).replace('.',',');
+export function wl(won,n){return n?r2(wilson(won,n)*100):0;}
+export function rate(won,n){return n?r2(won/n*100):0;}
+// One row per saved prediction, with its result and the archive values recomputed at save time.
+export function analysisLegs(S,coupons){
+ const out=[];
+ for(const c of coupons){
+  const s=c.snapshot||{},a=s.archiveSearch||{};
+  for(const leg of s.legs||[]){
+   const key=manualCandidateKey(leg),res=c.result?.matches?.[key];
+   const status=res&&(res.status==='won'||res.status==='lost')?res.status:'pending';
+   const start=Date.parse(leg.fixture?.date),cutoff=Math.min(Date.parse(c.createdAt)||start,start);
+   let values={};try{values=S.archive.valuesFor(leg.fixture,Number.isFinite(cutoff)?cutoff:Date.now(),leg.fixture.url)||{};}catch{}
+   out.push({coupon:c,leg,key,status,res,values,trust:Number.isInteger(leg.selection?.trust)?leg.selection.trust:null,type:leg.selection.market+'/'+leg.selection.predicted,label:leg.selection.label||footPredictionLabel(leg.selection.market,leg.selection.predicted),score:leg.score??leg.archiveFit?.score??null,settings:a});
+  }
+ }
+ return out;
+}
+const count=items=>({won:items.filter(i=>i.status==='won').length,n:items.length});
+export function breakdown(items,keyFn){
+ const m=new Map();for(const i of items){const k=keyFn(i);if(!m.has(k))m.set(k,[]);m.get(k).push(i);}
+ return [...m.entries()].map(([k,v])=>{const c=count(v);return {key:k,...c,rate:rate(c.won,c.n),wilson:wl(c.won,c.n)};}).sort((a,b)=>b.n-a.n);
+}
+const median=a=>{if(!a.length)return null;const s=[...a].sort((x,y)=>x-y),m=s.length>>1;return s.length%2?s[m]:r2((s[m-1]+s[m])/2);};
+export function compareMetrics(items,filter){
+ const used=new Set((filter?.rules||[]).map(r=>r.metric));
+ return metricKeysA.map(k=>{
+  const w=items.filter(i=>i.status==='won'&&Number.isFinite(i.values[k])).map(i=>i.values[k]),l=items.filter(i=>i.status==='lost'&&Number.isFinite(i.values[k])).map(i=>i.values[k]);
+  const sum=a=>a.length?{min:Math.min(...a),med:median(a),max:Math.max(...a),n:a.length}:null;
+  const sw=sum(w),sl=sum(l);
+  // separation: share of won values outside the lost range-overlap, a simple 0..1 indicator
+  let sep=0;if(sw&&sl){const over=[...w,...l].filter(v=>v>=Math.max(sw.min,sl.min)&&v<=Math.min(sw.max,sl.max)).length;sep=r2(1-over/(w.length+l.length));}
+  return {metric:k,label:archiveMetrics[k],inFilter:used.has(k),won:sw,lost:sl,sep};
+ });
+}
+// Best single threshold on one metric. Items without the value fail the rule (as in the original scorer).
+function bestCut(items,metric,ops,current){
+ const base=count(items),vals=[...new Set(items.map(i=>i.values[metric]).filter(Number.isFinite))].sort((a,b)=>a-b);
+ let best=null;
+ for(const op of ops)for(const t of vals){
+  if(current!==undefined&&(op==='gte'?t<=current:t>=current))continue;
+  const kept=items.filter(i=>Number.isFinite(i.values[metric])&&(op==='gte'?i.values[metric]>=t:i.values[metric]<=t)),k=count(kept);
+  const removedLost=(base.n-base.won)-(k.n-k.won),removedWon=base.won-k.won;
+  if(removedLost<1||k.n<2||k.won<Math.ceil(base.won*0.6))continue;
+  const w=wl(k.won,k.n);
+  if(w<=wl(base.won,base.n))continue;
+  if(!best||w>best.wAfter||(w===best.wAfter&&k.n>best.after.n))best={metric,op,value:t,after:k,removedLost,removedWon,wAfter:w};
+ }
+ return best;
+}
+let weakBase=0;const weakOf=(after,removedLost)=>weakBase<20||after.n<10||removedLost<2;
+export function suggestions(items,settings){
+ const settled=items.filter(i=>i.status!=='pending'),base=count(settled),wBase=wl(base.won,base.n),out=[];
+ weakBase=base.n;if(base.n<3)return out;
+ const filter=settings?.filter||{rules:[]};
+ for(const rule of filter.rules||[]){
+  const bounds=rule.op==='between'?[['gte',rule.value],['lte',rule.max]]:[[rule.op,rule.value]];
+  for(const [op,cur] of bounds){
+   const b=bestCut(settled,rule.metric,[op],cur);if(!b)continue;
+   const next={...filter,rules:filter.rules.map(r=>r!==rule?r:rule.op==='between'?(op==='gte'?{...r,value:b.value}:{...r,max:b.value}):{...r,value:b.value})};
+   out.push({kind:'tighten',metric:rule.metric,text:`${archiveMetrics[rule.metric]}: ${op==='gte'?'alt':'üst'} sınırı ${trn(cur)} → ${trn(b.value)} yap`,before:base,after:b.after,wBefore:wBase,wAfter:b.wAfter,removedLost:b.removedLost,removedWon:b.removedWon,weak:weakOf(b.after,b.removedLost),filter:next});
+  }
+ }
+ const used=new Set((filter.rules||[]).map(r=>r.metric));
+ const adds=metricKeysA.filter(k=>!used.has(k)).map(k=>bestCut(settled,k,['gte','lte'])).filter(Boolean).sort((a,b)=>b.wAfter-a.wAfter||b.removedLost-a.removedLost).slice(0,3);
+ for(const b of adds)out.push({kind:'add',metric:b.metric,text:`Yeni koşul ekle: ${archiveMetrics[b.metric]} ${b.op==='gte'?'≥':'≤'} ${trn(b.value)}`,before:base,after:b.after,wBefore:wBase,wAfter:b.wAfter,removedLost:b.removedLost,removedWon:b.removedWon,weak:weakOf(b.after,b.removedLost),filter:{...filter,rules:[...(filter.rules||[]),{metric:b.metric,op:b.op,value:b.value}]}});
+ for(const t of breakdown(settled,i=>i.type))if(t.n>=2&&t.rate<rate(base.won,base.n)-15){const rest=count(settled.filter(i=>i.type!==t.key));if(rest.n)out.push({kind:'type',text:`“${footPredictionLabel(...t.key.split('/'))}” tahminlerini bu filtrede seçme (${t.won}/${t.n})`,before:base,after:rest,wBefore:wBase,wAfter:wl(rest.won,rest.n),removedLost:(t.n-t.won),removedWon:t.won,weak:weakOf(rest,t.n-t.won),excludeType:t.key});}
+ const trusts=[...new Set(settled.map(i=>i.trust).filter(Number.isInteger))].sort((a,b)=>a-b);let bt=null;
+ for(const t of trusts.slice(1)){const kept=settled.filter(i=>Number.isInteger(i.trust)&&i.trust>=t),k=count(kept),rl=(base.n-base.won)-(k.n-k.won);if(rl<1||k.n<2)continue;const w=wl(k.won,k.n);if(w>wBase&&(!bt||w>bt.wAfter))bt={t,after:k,wAfter:w,removedLost:rl,removedWon:base.won-k.won};}
+ if(bt)out.push({kind:'trust',text:`En düşük Trust’ı ${bt.t}/10 yap`,before:base,after:bt.after,wBefore:wBase,wAfter:bt.wAfter,removedLost:bt.removedLost,removedWon:bt.removedWon,weak:weakOf(bt.after,bt.removedLost),minTrust:bt.t});
+ return out.sort((a,b)=>(a.weak-b.weak)||(b.wAfter-b.wBefore)-(a.wAfter-a.wBefore));
+}
+// Per-leg rule check against a filter (uses the original scorer).
+export function legChecks(item,filter,reference){
+ if(!filter?.rules?.length)return [];
+ const fit=scoreArchiveMatch({values:item.values},item.leg.selection,{rules:filter.rules},reference||{});
+ return fit.checks.map(({rule,value,state})=>{
+  let near=false;if(Number.isFinite(value)&&state==='matched'){const lims=rule.op==='between'?[rule.value,rule.max]:[rule.value];near=lims.some(l=>Math.abs(value-l)<=Math.max(Math.abs(l)*0.08,0.05));}
+  return {rule,label:archiveMetrics[rule.metric],limit:rule.op==='between'?`${trn(rule.value)}–${trn(rule.max)}`:`${rule.op==='gte'?'≥':'≤'} ${trn(rule.value)}`,value,state,near};
+ });
+}
+// Backtest one filter over past days (historical searches; Trust is not published for past days, so minTrust is ignored).
+export function backtestDay(S,settings,filter,day){
+ const hf=settings.historyFilter?{scopes:settings.historyFilter.scopes||{}}:undefined;
+ const preset={name:'test',filter,historyFilter:hf&&Object.keys(hf.scopes).length?hf:undefined,minScore:settings.minScore,rangeMode:false,supportPercent:settings.supportPercent,ids:settings.ids||[],reference:settings.reference||{}};
+ if(!validateArchiveFilter(filter)&&!preset.historyFilter)return {won:0,n:0};
+ const r=archiveSearch(S,{analysisDate:day},preset);let won=0,n=0;
+ const need=settings.minScore??100;
+ for(const m of r.matches){if(m.fit.score<need)continue;const p=(m.selections||[]).find(s=>s.outcome);if(!p)continue;n++;if(p.outcome.correct)won++;}
+ return {won,n};
+}

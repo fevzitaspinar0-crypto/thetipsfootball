@@ -148,6 +148,7 @@ footer a{color:inherit}
 /* v2 — every menu owns a colour, a banner and clearly separated blocks */
 body{--acc:light-dark(#0b5a3c,#1f9a63);--acc-ink:#fff;--acc-soft:light-dark(#e3f3ea,#0f2a1f);--acc-line:light-dark(#b9dcc8,#1f4a36)}
 body[data-tab=presets]{--acc:light-dark(#1f4fd1,#4f7cff);--acc-ink:#fff;--acc-soft:light-dark(#e8eeff,#121c3d);--acc-line:light-dark(#bccbf5,#2a3a6e)}
+body[data-tab=analysis]{--acc:light-dark(#d9480f,#ff8a4c);--acc-ink:light-dark(#fff,#1d0a00);--acc-soft:light-dark(#ffeadf,#33170a);--acc-line:light-dark(#f5b896,#6b3418)}
 body[data-tab=coupons]{--acc:#f5c400;--acc-ink:#221a00;--acc-soft:light-dark(#fff7d1,#2e2706);--acc-line:light-dark(#efd77a,#5a4b10)}
 .banner{background:var(--acc);color:var(--acc-ink);border-radius:22px;padding:18px 18px 16px;margin:0 0 18px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 14px;align-items:center;position:relative;overflow:hidden;box-shadow:0 10px 28px -14px var(--acc)}
 .banner .ic{width:58px;height:58px;border-radius:18px;background:color-mix(in srgb,currentColor 16%,transparent);display:grid;place-items:center;grid-row:span 2}
@@ -173,6 +174,7 @@ details.box[open]{padding-bottom:4px}
 .grouph h3{margin:0}.grouph::after{content:"";flex:1;border-top:2px solid var(--acc-line)}
 nav.tabs button[data-tab=filter] svg{color:light-dark(#0b5a3c,#3fd486)}
 nav.tabs button[data-tab=presets] svg{color:light-dark(#1f4fd1,#7f9fff)}
+nav.tabs button[data-tab=analysis] svg{color:light-dark(#d9480f,#ff8a4c)}
 nav.tabs button[data-tab=coupons] svg{color:light-dark(#b38b00,#ffd21f)}
 nav.tabs button[aria-current=page]{background:var(--acc);color:var(--acc-ink)}
 nav.tabs button[aria-current=page] svg{color:var(--acc-ink)}
@@ -188,6 +190,16 @@ nav.tabs button{transition:background .2s}
 .hrows li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"d m s" "d m t";gap:2px 10px;align-items:center;padding:9px 12px;border-top:1px solid var(--line)}
 .hrows li:first-child{border-top:0}.hrows .hd{grid-area:d;font-size:12px;color:var(--mute);white-space:nowrap}.hrows .hm{grid-area:m}.hrows .hm b{display:block;font-size:14.5px}.hrows .hm small{font-size:12px;color:var(--mute)}
 .hrows .hs{grid-area:s;font:700 18px "Barlow Condensed";text-align:right;white-space:nowrap}.hrows .tag{grid-area:t;justify-self:end}
+.scroll{overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:touch}
+.bars{display:grid;gap:6px;margin:6px 0 14px}.bar-row{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto;gap:8px;align-items:center;font-size:13.5px}
+.bar-row .bt{height:10px;border-radius:6px;background:var(--line2);overflow:hidden}.bar-row .bt i{display:block;height:100%;background:var(--won)}.bar-row .bn{white-space:nowrap;font-weight:600;font-size:13px}
+.sugg{border:1px solid var(--acc-line);background:var(--acc-soft);border-radius:14px;padding:10px 12px;margin:10px 0}.sugg.weak{background:var(--card);border-style:dashed}
+.sg-h{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}.sugg .bt{font-weight:600;color:var(--ink)}
+table.cmp{width:100%;border-collapse:collapse;font-size:13px;min-width:540px}table.cmp th,table.cmp td{padding:7px 6px;border-top:1px solid var(--line);text-align:left;vertical-align:top}table.cmp th{font-size:12px;color:var(--mute)}table.cmp tr.inf td{background:var(--acc-soft)}
+.sepb{display:inline-block;width:46px;height:7px;border-radius:4px;background:var(--line2);overflow:hidden;vertical-align:middle}.sepb i{display:block;height:100%;background:var(--acc)}
+details.legx{border-top:1px solid var(--line);padding:6px 0}details.legx summary{cursor:pointer;min-height:40px;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
+.aitext{white-space:pre-wrap;font-size:15px;line-height:1.55;margin:10px 0;padding:0}.aitext:not(:empty){background:var(--acc-soft);border-radius:12px;padding:12px}
+@media(max-width:420px){nav.tabs button{font-size:11px}}
 .ver{display:inline-block;font-weight:700;border:1px solid var(--line2);border-radius:999px;padding:1px 8px;margin-right:6px}
 </style>
 </head>
@@ -204,9 +216,10 @@ nav.tabs button{transition:background .2s}
  <button data-tab="filter" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 5h16l-6 7v6l-4 2v-8z"/></svg>Arşiv Filtre</button>
  <button data-tab="presets"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg>Arşiv Filtreler</button>
  <button data-tab="coupons"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4z"/><path d="M9 7v10" stroke-dasharray="2 2"/></svg>Manuel Kuponlar</button>
+ <button data-tab="analysis"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Kupon Analizi</button>
 </nav>
 <main class="wrap" id="app"><div class="loading"><p>FootInsights arşivi yükleniyor…</p><div class="bar"><i id="pbar"></i></div><p class="micro" id="ptext"></p></div></main>
-<footer class="wrap"><span class="ver">v7</span>3 Aralık 2026 · Veri: <a href="https://footinsights.com/predictions/">FootInsights</a> tahminleri ve <a href="https://footinsights.com/data/">geçmiş CSV</a> (CC BY 4.0). Hesaplamalar TheTipsFootball f828546 kaynağındaki formüllerle yapılır. Eşleşme puanı kazanma olasılığı değildir.</footer>
+<footer class="wrap"><span class="ver">v8</span>3 Aralık 2026 · Veri: <a href="https://footinsights.com/predictions/">FootInsights</a> tahminleri ve <a href="https://footinsights.com/data/">geçmiş CSV</a> (CC BY 4.0). Hesaplamalar TheTipsFootball f828546 kaynağındaki formüllerle yapılır. Eşleşme puanı kazanma olasılığı değildir.</footer>
 <script type="module">
 import * as E from './engine.js';
 {
@@ -248,7 +261,7 @@ const store={mode:'local',col:null,
 };
 
 /* ---------- state ---------- */
-const st={tab:'filter',S:null,upcomingDays:[],presets:[],coupons:[],msg:'',err:'',busy:'',
+const st={an:{group:null,bt:{},ai:{},days:30},sampleOK:undefined,tab:'filter',S:null,upcomingDays:[],presets:[],coupons:[],msg:'',err:'',busy:'',
  ex:{days:[],best:[],onlyWon:false,rows:[],sel:new Set(),support:75,sug:null,bestCount:0,examples:[]},
  draft:{rules:[],bestOnly:false},hist:{scopes:{},minTrust:undefined},
  search:{date:'',minScore:'',name:'',range:false},
@@ -289,6 +302,7 @@ async function boot(){
  if(uc&&Date.parse(uc.checkedAt)>Date.parse(histInfo.checkedAt)){ptext.textContent='Yüklediğin CSV okunuyor…';await new Promise(r=>setTimeout(r,20));try{const r=E.historyRows(uc.text,true);if(r.length){rows=r;histInfo={checkedAt:uc.checkedAt,source:'yüklendi'};}}catch{}}
  applyData(rows,fx,fxSource,histInfo);
  await store.init();
+ if(!window.claude?.use)st.sampleOK=false;
  try{const recs=await store.list();const fx=recs.find(r=>r.kind==='fixtures'&&r.snap?.rows?.length);if(fx&&Date.parse(fx.snap.capturedAt)>Date.parse(st.snap.capturedAt||0))applyData(st.rows,fx.snap,'yüklendi',st.histInfo);st.presets=recs.filter(r=>r.kind==='preset').sort((a,b)=>b.createdAt.localeCompare(a.createdAt));st.coupons=recs.filter(r=>r.kind==='coupon').sort((a,b)=>b.createdAt.localeCompare(a.createdAt));}catch(e){st.err='Kayıtlar okunamadı: '+e.message;}
  st.storeReady=true;render();
  await autoSettle();
@@ -576,15 +590,90 @@ function couponSheet(){
  return h+`</div></div>`;
 }
 
-const VERSION='v7',VERSION_DATE='3 Aralık 2026';
-const icons={filter:'<path d="M4 5h16l-6 7v6l-4 2v-8z"/>',presets:'<path d="M6 3h12v18l-6-4-6 4z"/>',coupons:'<path d="M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4z"/><path d="M9 7v10" stroke-dasharray="2 2"/>'};
+const VERSION='v8',VERSION_DATE='3 Aralık 2026';
+const icons={filter:'<path d="M4 5h16l-6 7v6l-4 2v-8z"/>',presets:'<path d="M6 3h12v18l-6-4-6 4z"/>',analysis:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',coupons:'<path d="M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4z"/><path d="M9 7v10" stroke-dasharray="2 2"/>'};
 function banner(){
  const t=st.tab,cnt=k=>st.coupons.filter(c=>(c.result?.status||'pending')===k).length;
  const [title,line,stats]=t==='filter'?['Arşiv Filtre','Geçmiş maçlardan ortak koşul çıkar, yaklaşan tahminlerde ara.',[`${nf(st.upcoming?.rows.length??0)} yaklaşan maç`,`${st.ex.sel.size} örnek seçili`,`${st.draft.rules.length+(st.draft.bestOnly?1:0)} koşul`]]
   :t==='presets'?['Arşiv Filtreler','Kayıtlı filtrelerin: düzenle, ayrı kaydet, yeniden ara.',[`${st.presets.length} filtre`,`${st.presets.reduce((n,p)=>n+presetCoupons(p).length,0)} bağlı kupon`]]
+  :t==='analysis'?['Kupon Analizi','Filtre bazında tutan ve tutmayan tahminleri karşılaştır, öneri al.',[`${anGroups().size} filtre grubu`,`${st.coupons.reduce((n,c)=>n+Object.values(c.result?.matches||{}).filter(r=>r.status==='won'||r.status==='lost').length,0)} sonuçlanmış tahmin`]]
   :['Manuel Kuponlar','Kaydettiğin kuponlar, sonuçlar ve koşul detayları.',[`${st.coupons.length} kupon`,`${cnt('won')} tuttu`,`${cnt('lost')} yattı`,`${cnt('pending')} bekliyor`]];
  return `<section class="banner"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${icons[t]}</svg></span><h1>${title}</h1><p>${line}</p><div class="stats">${stats.map(x=>`<span>${esc(x)}</span>`).join('')}</div></section>`;
 }
+/* ---------- v8: Kupon Analizi ---------- */
+function anGroups(){const m=new Map();for(const c of st.coupons){const k=c.snapshot?.archiveSearch?.filterName||'Manuel kupon';if(!m.has(k))m.set(k,[]);m.get(k).push(c);}return m;}
+function anData(){
+ const groups=anGroups();if(!groups.size)return null;
+ let g=st.an.group;if(!groups.has(g)){g=[...groups.entries()].map(([k,v])=>[k,v.reduce((n,c)=>n+(c.snapshot?.legs||[]).length,0)]).sort((a,b)=>b[1]-a[1])[0][0];st.an.group=g;}
+ const coupons=groups.get(g),latest=[...coupons].sort((a,b)=>b.createdAt.localeCompare(a.createdAt))[0];
+ const settings=latest.snapshot?.archiveSearch||{filter:{rules:[]}};
+ const sigs=new Set(coupons.map(c=>E.archiveCouponFilterSignature(c.snapshot?.archiveSearch)||'-'));
+ const items=E.analysisLegs(st.S,coupons),settled=items.filter(i=>i.status!=='pending');
+ return {g,groups,coupons,settings,mixed:sigs.size>1,items,settled,sugg:E.suggestions(items,settings)};
+}
+const pct=n=>'%'+nf(n);
+function bars(rows,lab){return `<div class="bars">${rows.map(r=>`<div class="bar-row"><span class="bl">${esc(lab(r.key))}</span><span class="bt"><i style="width:${r.n?Math.max(2,r.won/r.n*100):0}%"></i></span><span class="bn">${r.won}/${r.n} · ${pct(r.rate)}</span></div>`).join('')}</div>`;}
+function viewAnalysis(){
+ if(!st.storeReady)return `<div class="card loading"><p>Kuponlar açılıyor…</p></div>`;
+ const d=anData();
+ if(!d)return `<div class="card empty"><h3>Analiz edilecek kupon yok</h3><p>Arşiv Filtre’de kupon kaydet; sonuçlandıkça burada filtre bazında analiz görünür.</p><button class="btn pri" data-tab="filter">Arşiv Filtre’ye git</button></div>`;
+ const {g,groups,settings,items,settled,sugg}=d,won=settled.filter(i=>i.status==='won').length,n=settled.length,pend=items.length-n;
+ let h=`<section class="card"><div class="step"><span class="n">1</span><div><h2>Filtre seç</h2><p>Bu filtreyle kaydettiğin kuponların tahminleri birlikte incelenir.</p></div></div><div class="chips">${[...groups.entries()].map(([k,v])=>{const it=v.flatMap(c=>c.snapshot?.legs||[]).length;return `<button class="chip" aria-pressed="${k===g}" data-act="ang" data-v="${esc(k)}">${esc(k)} · ${v.length} kupon, ${it} tahmin</button>`;}).join('')}</div>${d.mixed?'<p class="notice">Bu gruptaki kuponlar farklı koşullarla kaydedilmiş. Öneriler en son kuponun koşullarına göre hesaplanır.</p>':''}</section>`;
+ h+=`<section class="card"><div class="step"><span class="n">2</span><div><h2>Özet</h2><p>${n} sonuçlanmış tahmin${pend?` · ${pend} tahmin bekliyor`:''}</p></div></div>`;
+ if(!n)return h+`<p class="notice">Henüz sonuçlanmış tahmin yok. Maçlar bitip sonuçlar gelince analiz burada görünür.</p></section>`;
+ h+=`<div class="hsum"><div><b class="num">${n}</b><span>tahmin</span></div><div><b class="num" style="color:var(--won)">${won}</b><span>tuttu</span></div><div><b class="num">${pct(E.rate(won,n))}</b><span>başarı</span></div><div><b class="num">${pct(E.wl(won,n))}</b><span>Wilson</span></div></div>`;
+ if(n<20)h+=`<p class="notice">Örnek küçük (${n} tahmin). Aşağıdaki farklar rastlantı olabilir; önerileri “Geçmişte dene” ile kontrol et.</p>`;
+ h+=`<h3>Tahmin türüne göre</h3>${bars(E.breakdown(settled,i=>i.label),k=>k)}<h3>Trust’a göre</h3>${bars(E.breakdown(settled,i=>i.trust===null?'Veri yok':i.trust>=8?'8–10':i.trust>=6?'6–7':'0–5'),k=>k==='Veri yok'?k:'Trust '+k)}<h3>Eşleşme puanına göre</h3>${bars(E.breakdown(settled,i=>i.score===null?'Veri yok':i.score>=100?'100':i.score>=75?'75–99':'75 altı'),k=>k)}</section>`;
+ // suggestions
+ h+=`<section class="card"><div class="step"><span class="n">3</span><div><h2>Öneriler</h2><p>Her öneri bu kuponlardaki sonuçlara göre öncesi → sonrası hesaplanır.</p></div></div>`;
+ if(!sugg.length)h+=`<p class="micro">Bu tahminlerde başarıyı belirgin artıran tek bir koşul değişikliği bulunamadı.</p>`;
+ sugg.forEach((s,i)=>{const bt=st.an.bt[g+'|'+i];
+  h+=`<div class="sugg${s.weak?' weak':''}"><div class="sg-h"><b>${esc(s.text)}</b>${s.weak?'<span class="tag pending">Zayıf kanıt</span>':'<span class="tag won">Daha güçlü kanıt</span>'}</div>
+  <p class="micro">${s.before.won}/${s.before.n} (${pct(E.rate(s.before.won,s.before.n))}, Wilson ${pct(s.wBefore)}) → <b>${s.after.won}/${s.after.n}</b> (${pct(E.rate(s.after.won,s.after.n))}, Wilson ${pct(s.wAfter)}) · elenen: ${s.removedLost} tutmayan, ${s.removedWon} tutan</p>${s.removedWon>=s.removedLost&&s.removedWon>0?'<p class="micro"><b>Dikkat:</b> elenen tutan sayısı, elenen tutmayan sayısından az değil; kupon sayın belirgin azalır.</p>':''}
+  <div class="row">${s.filter?`<button class="btn" data-act="anbt" data-i="${i}"${bt?.running?' disabled':''}>${bt?.running?`Test ediliyor… ${bt.done}/${bt.total}`:'Geçmişte dene'}</button><button class="btn y" data-act="ansave" data-i="${i}"${st.storeReady?'':' disabled'}>Yeni filtre olarak kaydet</button>`:s.kind==='trust'?`<button class="btn y" data-act="ansave" data-i="${i}">Yeni filtre olarak kaydet</button><span class="micro">Geçmiş günlerde Trust yayınlanmadığı için bu öneri geçmişte test edilemez.</span>`:'<span class="micro">Kupon seçerken “Tahmin türleri” ile uygula; filtre koşulu değildir.</span>'}</div>
+  ${bt&&!bt.running?`<p class="micro bt">Son ${bt.total} gün, tam eşleşen maçlar: mevcut ${bt.base.won}/${bt.base.n} (${pct(E.rate(bt.base.won,bt.base.n))}, Wilson ${pct(E.wl(bt.base.won,bt.base.n))}) → öneri ${bt.mod.won}/${bt.mod.n} (${pct(E.rate(bt.mod.won,bt.mod.n))}, Wilson ${pct(E.wl(bt.mod.won,bt.mod.n))})${bt.note?' · '+esc(bt.note):''}</p><p class="micro">${(()=>{const d=E.rate(bt.mod.won,bt.mod.n)-E.rate(bt.base.won,bt.base.n);return bt.mod.n<20?'Geçmişte yeterli maç çıkmadı; sonuç güvenilir değil.':d>=3?'Geçmişte de belirgin iyileşme var.':d>-1?'Geçmişte fark küçük; bu öneri yalnız senin kuponlarına özgü olabilir.':'Geçmişte sonuç kötüleşiyor; bu öneriyi uygulamaman daha iyi olabilir.';})()}</p>`:''}</div>`;});
+ h+=`<label class="f" style="max-width:240px;margin-top:10px">Geçmişte dene süresi<select data-ch="andays">${[14,30,60,90].map(x=>`<option value="${x}"${st.an.days===x?' selected':''}>Son ${x} gün</option>`).join('')}</select></label></section>`;
+ // comparison
+ const cmp=E.compareMetrics(settled,settings.filter).sort((a,b)=>(b.inFilter-a.inFilter)||b.sep-a.sep);
+ const rng=x=>x?`${nf(x.min)}–${nf(x.max)} <small>(orta ${nf(x.med)})</small>`:'<small>Veri yok</small>';
+ h+=`<section class="card"><div class="step"><span class="n">4</span><div><h2>Tutan ve tutmayan karşılaştırması</h2><p>Maç öncesi istatistikler; filtredekiler üstte. Ayrışma yüksekse o istatistik tutanları daha iyi ayırıyor.</p></div></div><div class="scroll"><table class="cmp"><thead><tr><th>İstatistik</th><th>Tutanlar</th><th>Tutmayanlar</th><th>Ayrışma</th></tr></thead><tbody>${cmp.map(c=>`<tr${c.inFilter?' class="inf"':''}><td>${esc(c.label)}${c.inFilter?' <span class="tag">filtrede</span>':''}</td><td>${rng(c.won)}</td><td>${rng(c.lost)}</td><td><span class="sepb"><i style="width:${Math.round(c.sep*100)}%"></i></span> ${pct(c.sep*100)}</td></tr>`).join('')}</tbody></table></div></section>`;
+ // per leg
+ const order=[...settled].sort((a,b)=>(a.status==='lost'?0:1)-(b.status==='lost'?0:1)||b.leg.fixture.date.localeCompare(a.leg.fixture.date));
+ h+=`<section class="card"><div class="step"><span class="n">5</span><div><h2>Tek tek tahminler</h2><p>Önce tutmayanlar. “Sınıra yakın”: koşulu çok az farkla geçmiş.</p></div></div>${order.map(it=>{const ch=E.legChecks(it,settings.filter,settings.reference);return `<details class="legx ${it.status}"><summary><span class="tag ${it.status}">${it.status==='won'?'✓ Tuttu':'✗ Tutmadı'}</span> <b>${esc(it.leg.fixture.home)} – ${esc(it.leg.fixture.away)}</b> <span class="micro">${esc(it.label)} · ${esc(it.res?.score||'')} · ${it.trust===null?'Trust yok':'Trust '+it.trust}</span></summary>${ch.length?`<ul class="conds">${ch.map(c=>`<li class="${c.state}"><i>${stateText[c.state]}</i><span>${esc(c.label)} ${esc(c.limit)} · maç değeri ${c.value===undefined?'yok':nf(c.value)}${c.near?' · <b>sınıra yakın</b>':''}</span></li>`).join('')}</ul>`:'<p class="micro">Bu kuponda istatistik koşulu yok.</p>'}<p class="micro">${esc(when(it.leg.fixture.date))} · ${esc(it.leg.fixture.league||'')} · değerler kayıt anına göre yeniden hesaplandı</p></details>`;}).join('')}</section>`;
+ // Claude commentary
+ const ai=st.an.ai[g];
+ h+=`<section class="card"><div class="step"><span class="n">6</span><div><h2>Claude yorumu</h2><p>Yukarıdaki rakamlara dayanarak kısa bir değerlendirme.</p></div></div>${st.sampleOK===false?'<p class="micro">Claude yorumu yalnız Claude’daki uygulamada çalışır.</p>':`<button class="btn pri" data-act="anai"${ai?.busy?' disabled':''}>${ai?.busy?'Claude yazıyor…':ai?.text?'Yorumu yenile':'Claude’dan yorum iste'}</button><div class="aitext" id="aitext">${esc(ai?.text||'')}</div>${ai?.err?`<p class="notice err">${esc(ai.err)}</p>`:''}<p class="micro">Her yorum Claude kullanım hakkından biraz harcar. Yorum geçmiş veriye dayanır, gelecek sonucu garanti etmez.</p>`}</section>`;
+ return h;
+}
+async function runBacktest(i){
+ const d=anData(),s=d.sugg[i],key=d.g+'|'+i,days=E.archiveExampleDays().slice(1,st.an.days+1);
+ const bt={running:true,done:0,total:days.length,base:{won:0,n:0},mod:{won:0,n:0}};st.an.bt[key]=bt;render();
+ for(const day of days){
+  try{const a=E.backtestDay(st.S,d.settings,d.settings.filter,day),b=E.backtestDay(st.S,d.settings,s.filter,day);bt.base.won+=a.won;bt.base.n+=a.n;bt.mod.won+=b.won;bt.mod.n+=b.n;}catch{}
+  bt.done++;if(bt.done%5===0){render();await new Promise(r=>setTimeout(r,0));}
+ }
+ bt.running=false;if(d.settings.historyFilter?.minTrust!==undefined)bt.note='Trust eşiği geçmiş günlerde uygulanamadığı için testte yok sayıldı';render();
+}
+async function saveSuggestion(i){
+ const d=anData(),s=d.sugg[i],a=d.settings;
+ const hf=s.kind==='trust'?{scopes:a.historyFilter?.scopes||{},minTrust:s.minTrust}:a.historyFilter;
+ const name=(d.g+' · öneri').slice(0,52)+' '+(st.presets.filter(p=>p.name.startsWith(d.g+' · öneri')).length+1);
+ const rec={kind:'preset',id:'p-'+uid(),name,createdAt:new Date().toISOString(),filter:s.filter||a.filter||{rules:[]},historyFilter:E.validateArchiveHistory(hf),minScore:a.minScore,rangeMode:false,supportPercent:a.supportPercent??75,ids:a.ids||[],reference:a.reference||{},couponGroupName:false,note:s.text};
+ await store.put(rec);st.presets.unshift(rec);st.msg=`“${name}” Arşiv Filtreler’e kaydedildi. Eski filtren değişmedi.`;
+}
+async function askClaude(){
+ const d=anData(),g=d.g;st.an.ai[g]={busy:true,text:''};render();
+ try{
+  const sample=await window.claude?.use?.('sample');if(!sample){st.sampleOK=false;st.an.ai[g]={};render();return;}
+  const won=d.settled.filter(i=>i.status==='won').length;
+  const data={filtre:g,kosullar:(d.settings.filter?.rules||[]).map(r=>({istatistik:E.archiveMetrics[r.metric],op:r.op,deger:r.value,max:r.max})),ozet:{tahmin:d.settled.length,tuttu:won,basari:E.rate(won,d.settled.length),wilson:E.wl(won,d.settled.length)},tur:E.breakdown(d.settled,i=>i.label),trust:E.breakdown(d.settled,i=>i.trust===null?'yok':String(i.trust)),karsilastirma:E.compareMetrics(d.settled,d.settings.filter).filter(c=>c.won&&c.lost).sort((a,b)=>b.sep-a.sep).slice(0,8).map(c=>({istatistik:c.label,filtrede:c.inFilter,tutan:c.won,tutmayan:c.lost,ayrisma:c.sep})),oneriler:d.sugg.map(s=>({oneri:s.text,once:`${s.before.won}/${s.before.n}`,sonra:`${s.after.won}/${s.after.n}`,wilsonOnce:s.wBefore,wilsonSonra:s.wAfter,zayif:s.weak})),tahminler:d.settled.slice(0,40).map(i=>({mac:i.leg.fixture.home+' - '+i.leg.fixture.away,tahmin:i.label,sonuc:i.status,skor:i.res?.score,trust:i.trust,kosullar:E.legChecks(i,d.settings.filter,d.settings.reference).map(c=>({k:c.label,sinir:c.limit,deger:c.value,durum:c.state,siniraYakin:c.near}))}))};
+  const prompt=`Sen bir futbol tahmin filtresi analistisin. Aşağıdaki JSON, kullanıcının "${g}" filtresiyle kaydettiği kuponlardaki tahminlerin sonuçlarını ve maç öncesi istatistiklerini içeriyor. Türkçe, en fazla 220 kelime, kısa başlıklar ve maddelerle yaz:\n1) Genel durum (başarı ve Wilson'ı yorumla).\n2) Tutmayan tahminlerde ortak görünen 1-3 örüntü (yalnız verideki istatistiklere dayan; kırmızı kart, sakatlık gibi veride olmayan sebepler uydurma).\n3) Önerilerden hangisinin daha güvenilir göründüğü ve neden; zayıf kanıtlı olanları açıkça belirt.\n4) Somut bir sonraki adım (ör. "Geçmişte dene" ile test etmek).\nÖrnek küçükse bunu vurgula. Kazanç garantisi veya bahis tavsiyesi verme; yalnız filtrenin istatistiklerini değerlendir.\n\nVERİ:\n${JSON.stringify(data)}`;
+  const r=await sample(prompt,{modelTier:'default',onText:({text})=>{st.an.ai[g].text=text;const el=document.getElementById('aitext');if(el)el.textContent=text;}});
+  st.an.ai[g]={text:r.text};
+ }catch(e){st.an.ai[g]={text:e?.text||'',err:e?.code==='rate_limited'?'Şu an çok sık istek yapıldı; biraz sonra tekrar dene.':e?.code==='not_granted'?'Claude yorumu için izin verilmedi.':'Yorum alınamadı: '+(e?.message||e)};if(e?.code==='not_granted')st.sampleOK=false;}
+ render();
+}
+
 function render(){
  if(!st.S)return;
  document.querySelectorAll('nav.tabs button').forEach(b=>b.setAttribute('aria-current',b.dataset.tab===st.tab?'page':'false'));
@@ -593,7 +682,7 @@ function render(){
  let h=banner();
  if(st.storeReady&&store.mode==='local')h+=`<p class="notice">Kayıtlar şu an yalnız bu tarayıcıda tutuluyor (oturum depolaması açılamadı).</p>`;
  if(!st.cOpen&&!st.dataOpen){if(st.err)h+=`<p class="notice err" role="alert">${esc(st.err)}</p>`;if(st.msg)h+=`<p class="notice ok" role="status">${esc(st.msg)}</p>`;}
- h+=st.tab==='filter'?viewFilter():st.tab==='presets'?viewPresets():viewCoupons();
+ h+=st.tab==='filter'?viewFilter():st.tab==='presets'?viewPresets():st.tab==='analysis'?viewAnalysis():viewCoupons();
  h+=couponSheet();
  h+=dataSheet();
  h+=histSheet();
@@ -637,6 +726,7 @@ document.addEventListener('click',e=>{
   hist(){const R=st.res[ctx],m=R.result.matches.find(x=>x.id===t.dataset.id),p=(m.couponPicks??m.selections).find(x=>pickKey(x)===t.dataset.k);openHist({home:m.home,away:m.away,date:m.date,league:m.league},p,t.dataset.scope,R.result.lookupNow);},
   chist(){const c=st.coupons.find(x=>x.id===st.cOpen),l=c.snapshot.legs[+t.dataset.i];openHist(l.fixture,l.selection,t.dataset.scope,Date.now(),'Maç başlamadan önce sonuçlanmış kayıtlar; uygulamadaki güncel veriyle hesaplanır, kuponu kaydettiğin anki listeden biraz farklı olabilir.');},
   hmore(){moreHist();},hclose(){st.hv=null;},'hclose-bg'(){st.hv=null;},
+  ang(){st.an.group=t.dataset.v;},
   dataopen(){st.dataOpen=true;st.dataMsg='';st.dataErr='';},dataclose(){st.dataOpen=false;},'dclose-bg'(){st.dataOpen=false;},
   cdel(){st.cConfirm=true;},cdelno(){st.cConfirm=false;},cpresetopen(){st.cPresetName='';},
  };
@@ -653,6 +743,7 @@ document.addEventListener('click',e=>{
   async bkdown(){const blob=new Blob([backupJSON()],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='TheTipsFootball-yedek-'+istDay.format(Date.now())+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);st.msg='Yedek dosyası hazırlandı. İndirme başlamadıysa “Yedeği kopyala”yı kullan.';},
   async bkcopy(){await navigator.clipboard.writeText(backupJSON());st.msg='Yedek panoya kopyalandı. Diğer uygulamada “Yedekleme” bölümüne yapıştır.';},
   async bkpaste(){await importBackup(st.bkText||'');},
+  async anbt(){await runBacktest(+t.dataset.i);},async ansave(){await saveSuggestion(+t.dataset.i);},async anai(){await askClaude();},
   async cdelok(){await store.del(st.cOpen);st.coupons=st.coupons.filter(c=>c.id!==st.cOpen);st.cOpen=null;st.msg='Kupon silindi.';},
   async ccopy(){const c=st.coupons.find(x=>x.id===st.cOpen),s=c.snapshot;const txt=[`${s.archiveSearch?.filterName||'Manuel kupon'} · ${dayName(s.date)}`,...s.legs.map(l=>`${l.fixture.home} – ${l.fixture.away} (${when(l.fixture.date)}): ${l.selection.label} · Eşleşme ${nf(l.score)}/100`),'TheTipsFootball · veri: FootInsights'].join('\n');await navigator.clipboard.writeText(txt);st.msg='Kupon metni kopyalandı.';},
   async cpreset(){const c=st.coupons.find(x=>x.id===st.cOpen),a=c.snapshot.archiveSearch,name=(st.cPresetName||'').trim();
@@ -702,6 +793,7 @@ document.addEventListener('change',e=>{
    case 'pk':{R.saved=false;const id=t.dataset.id,arr=R.picks[id]||(R.picks[id]=[]),k=t.dataset.k,i=arr.indexOf(k);if(v&&i<0)arr.push(k);if(!v&&i>=0)arr.splice(i,1);if(v)R.ids.add(id);if(!arr.length)delete R.picks[id];break;}
    case 'pe-name':st.pEdit.name=v;break;case 'pe-best':st.pEdit.bestOnly=v;break;case 'pe-min':st.pEdit.minScore=v;break;case 'pe-sup':st.pEdit.support=v;break;case 'pe-range':st.pEdit.range=v;break;
    case 'pdate':st.pDate=v;break;
+   case 'andays':st.an.days=+v;break;
    case 'cpname':st.cPresetName=v;break;
    case 'cstatus':{const cc=st.coupons.find(x=>x.id===st.cOpen);cc.result={...(cc.result||{}),status:v,manual:true,updatedAt:new Date().toISOString()};store.put(cc).then(()=>{st.msg='Durum güncellendi.';render();},er=>{st.err=er.message;render();});break;}
   }
