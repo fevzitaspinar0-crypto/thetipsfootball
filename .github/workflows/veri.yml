@@ -33,6 +33,17 @@ jobs:
             git commit -m "Veri: $(date -u +%Y-%m-%dT%H:%MZ)"
             git push
           fi
+      - name: Veri dalını güncelle (Claude köprüsü için)
+        run: |
+          if [ -f docs/data/history.json ]; then
+            rm -rf /tmp/veri && mkdir -p /tmp/veri/data
+            cp docs/data/history.json docs/data/results.json docs/data/meta.json /tmp/veri/data/
+            cd /tmp/veri
+            git init -q -b veri
+            git add -A
+            git -c user.name="thetipsfootball-robot" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Veri $(date -u +%Y-%m-%dT%H:%MZ)"
+            git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" veri
+          fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:

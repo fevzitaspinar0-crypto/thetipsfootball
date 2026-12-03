@@ -206,7 +206,7 @@ nav.tabs button{transition:background .2s}
  <button data-tab="coupons"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4z"/><path d="M9 7v10" stroke-dasharray="2 2"/></svg>Manuel Kuponlar</button>
 </nav>
 <main class="wrap" id="app"><div class="loading"><p>FootInsights arşivi yükleniyor…</p><div class="bar"><i id="pbar"></i></div><p class="micro" id="ptext"></p></div></main>
-<footer class="wrap"><span class="ver">v6</span>3 Aralık 2026 · Veri: <a href="https://footinsights.com/predictions/">FootInsights</a> tahminleri ve <a href="https://footinsights.com/data/">geçmiş CSV</a> (CC BY 4.0). Hesaplamalar TheTipsFootball f828546 kaynağındaki formüllerle yapılır. Eşleşme puanı kazanma olasılığı değildir.</footer>
+<footer class="wrap"><span class="ver">v7</span>3 Aralık 2026 · Veri: <a href="https://footinsights.com/predictions/">FootInsights</a> tahminleri ve <a href="https://footinsights.com/data/">geçmiş CSV</a> (CC BY 4.0). Hesaplamalar TheTipsFootball f828546 kaynağındaki formüllerle yapılır. Eşleşme puanı kazanma olasılığı değildir.</footer>
 <script type="module">
 import * as E from './engine.js';
 {
@@ -289,7 +289,7 @@ async function boot(){
  if(uc&&Date.parse(uc.checkedAt)>Date.parse(histInfo.checkedAt)){ptext.textContent='Yüklediğin CSV okunuyor…';await new Promise(r=>setTimeout(r,20));try{const r=E.historyRows(uc.text,true);if(r.length){rows=r;histInfo={checkedAt:uc.checkedAt,source:'yüklendi'};}}catch{}}
  applyData(rows,fx,fxSource,histInfo);
  await store.init();
- try{const recs=await store.list();st.presets=recs.filter(r=>r.kind==='preset').sort((a,b)=>b.createdAt.localeCompare(a.createdAt));st.coupons=recs.filter(r=>r.kind==='coupon').sort((a,b)=>b.createdAt.localeCompare(a.createdAt));}catch(e){st.err='Kayıtlar okunamadı: '+e.message;}
+ try{const recs=await store.list();const fx=recs.find(r=>r.kind==='fixtures'&&r.snap?.rows?.length);if(fx&&Date.parse(fx.snap.capturedAt)>Date.parse(st.snap.capturedAt||0))applyData(st.rows,fx.snap,'yüklendi',st.histInfo);st.presets=recs.filter(r=>r.kind==='preset').sort((a,b)=>b.createdAt.localeCompare(a.createdAt));st.coupons=recs.filter(r=>r.kind==='coupon').sort((a,b)=>b.createdAt.localeCompare(a.createdAt));}catch(e){st.err='Kayıtlar okunamadı: '+e.message;}
  st.storeReady=true;render();
  await autoSettle();
 }
@@ -327,8 +327,9 @@ async function handleUpload(t,kind){
    const snap={capturedAt:when0,meta:s.meta,rows:s.rows};
    const test=E.accountFootRows(snap,Date.now());
    await idb.set('fixtures',snap);
+   let synced=false;if(store.mode==='db'){const body={kind:'fixtures',id:'fixtures-upload',createdAt:when0,snap};if(JSON.stringify(body).length<240000){await store.put(body);synced=true;}}
    applyData(st.rows,snap,'yüklendi',st.histInfo);
-   st.dataMsg=`Fikstür: ${s.stats.matches} maç ve ${s.stats.selections} tahmin okundu; ${s.stats.withTrust} tahminde Trust var. ${test.rows.length} yaklaşan maç kullanılabilir.${s.stats.locked?` ${s.stats.locked} kilitli maç okunamadı.`:''}${signed?'':' Sayfa FootInsights’a giriş yapılmadan kaydedilmiş görünüyor.'}${test.expired?' Dosya 7 günden eski; yaklaşan maçlar kullanılamaz.':''}`;
+   st.dataMsg=`Fikstür: ${s.stats.matches} maç ve ${s.stats.selections} tahmin okundu; ${s.stats.withTrust} tahminde Trust var. ${test.rows.length} yaklaşan maç kullanılabilir.${s.stats.locked?` ${s.stats.locked} kilitli maç okunamadı.`:''}${signed?'':' Sayfa FootInsights’a giriş yapılmadan kaydedilmiş görünüyor.'}${test.expired?' Dosya 7 günden eski; yaklaşan maçlar kullanılamaz.':''}${synced?' Claude hesabına da kaydedildi; diğer cihazlarında da görünür.':''}`;
   }else{
    const text=await f.text();
    const rows=E.historyRows(text,true);
@@ -345,7 +346,7 @@ function dataSheet(){
  if(!st.dataOpen)return '';
  const busy=st.dataBusy;
  return `<div class="sheet" data-act="dclose-bg"><div role="dialog" aria-modal="true" aria-label="Veriyi güncelle">
- <div class="res-h"><div><h2>Veriyi güncelle</h2><p class="micro">Yüklediğin veri bu tarayıcıda saklanır ve uygulama her açılışta en yenisini kullanır.</p></div><button class="btn" data-act="dataclose">Kapat</button></div>
+ <div class="res-h"><div><h2>Veriyi güncelle</h2><p class="micro">${store.mode==='db'?'Yüklediğin fikstür Claude hesabında saklanır; geçmiş CSV ve skorlar robotla kendiliğinden gelir.':'Yüklediğin veri bu tarayıcıda saklanır ve uygulama her açılışta en yenisini kullanır.'}</p></div><button class="btn" data-act="dataclose">Kapat</button></div>
  ${st.dataMsg?`<p class="notice ok" role="status">${esc(st.dataMsg)}</p>`:''}${st.dataErr?`<p class="notice err" role="alert">${esc(st.dataErr)}</p>`:''}
  <section class="leg-d"><h3>1 · Fikstür ve Trust</h3><p class="micro">Şu an: ${esc(stamp(st.snap.capturedAt))} · ${st.fxSource==='yüklendi'?'yüklenen sayfa':'uygulamayla gelen veri'}</p>
  <ol class="micro" style="padding-left:18px"><li>Safari’de FootInsights’a giriş yap ve <a href="https://footinsights.com/predictions/" target="_blank" rel="noreferrer">tahminler sayfasını</a> aç.</li><li>Paylaş → üstteki “Seçenekler” → “Web Arşivi” → Bitti.</li><li>“Dosyalara Kaydet” ile kaydet, sonra aşağıdan seç.</li></ol>
@@ -575,7 +576,7 @@ function couponSheet(){
  return h+`</div></div>`;
 }
 
-const VERSION='v6',VERSION_DATE='3 Aralık 2026';
+const VERSION='v7',VERSION_DATE='3 Aralık 2026';
 const icons={filter:'<path d="M4 5h16l-6 7v6l-4 2v-8z"/>',presets:'<path d="M6 3h12v18l-6-4-6 4z"/>',coupons:'<path d="M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4z"/><path d="M9 7v10" stroke-dasharray="2 2"/>'};
 function banner(){
  const t=st.tab,cnt=k=>st.coupons.filter(c=>(c.result?.status||'pending')===k).length;
