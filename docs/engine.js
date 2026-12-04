@@ -643,6 +643,8 @@ export function deriveFromExamples(S,ids,supportPercent){
  return {suggestions:deriveArchiveRules(examples,sp),bestCount:examples.filter(f=>f.best?.correct===true).length,examples};
 }
 // body: {analysisDate, ids, filter, historyFilter, minScore, rangeMode, supportPercent, filterName}; preset: saved filter (optional)
+// Saved records keep at most 300 example ids (only informative; conditions and reference come from all examples)
+export function capIds(ids){return Array.isArray(ids)?ids.slice(0,300):[];}
 export function cleanTypes(v){return Array.isArray(v)?[...new Set(v.filter(x=>typeof x==='string'&&/^[a-z0-9_]+\/[^/]{1,20}$/i.test(x)))].slice(0,12):[];}
 export function typeLabel(k){const [m,p]=String(k).split('/');try{return footPredictionLabel(m,p);}catch{return k;}}
 function lockAwareList(matches,excl){
@@ -757,7 +759,7 @@ export function buildArchiveCoupon(search,requested,chosenPicks,groupName){
   return {key:manualCandidateKey({fixture,selection}),fixture,selection,score:archiveFit.score,archiveFit,...(m.lockedTips?.length?{lockedTips:m.lockedTips}:{})};
  }));
  const filterName=groupName??payload.filterName;
- return {kind:'manual-analysis-coupon',date:payload.searchDate,archiveSearch:{filterName,searchDate:payload.searchDate,filter:payload.filter,historyFilter:payload.historyFilter,minScore:payload.minScore,rangeMode:payload.rangeMode,supportPercent:payload.supportPercent,ids:payload.ids,reference:payload.reference,...(payload.excludeTypes?.length?{excludeTypes:payload.excludeTypes}:{})},legs};
+ return {kind:'manual-analysis-coupon',date:payload.searchDate,archiveSearch:{filterName,searchDate:payload.searchDate,filter:payload.filter,historyFilter:payload.historyFilter,minScore:payload.minScore,rangeMode:payload.rangeMode,supportPercent:payload.supportPercent,ids:capIds(payload.ids),...(Array.isArray(payload.ids)&&payload.ids.length>300?{exampleCount:payload.ids.length}:{}),reference:payload.reference,...(payload.excludeTypes?.length?{excludeTypes:payload.excludeTypes}:{})},legs};
 }
 // lib/automatic-results.ts automaticScore + lib/manual-coupon-results.ts status rule
 export function legScore(leg,home,away,manual,now=Date.now(),sourceLabel){
