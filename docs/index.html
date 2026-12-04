@@ -207,6 +207,7 @@ details.legx{border-top:1px solid var(--line);padding:6px 0}details.legx summary
 body[data-tab=coupons] .ticket .top small.rate{color:inherit;text-decoration:underline 2px;text-underline-offset:3px}
 .rate-l{margin:4px 0 0;font-weight:800;font-size:16px}
 .sharebox{margin:10px 0;text-align:center}.sharebox img{max-width:100%;border-radius:14px;display:block;margin:0 auto 8px;box-shadow:0 6px 20px #0003}
+.tb{display:grid;gap:6px;margin:10px 0 2px;max-width:520px}.tb-row{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) auto;gap:10px;align-items:center;font-size:14px}.tb-n{font-weight:600}.tb-bar{height:9px;border-radius:5px;background:var(--line2);overflow:hidden}.tb-bar i{display:block;height:100%;background:var(--won)}.tb-bar i.low{background:var(--lost)}.tb-v{font-weight:800;white-space:nowrap}.tb-v small{font-weight:500;color:var(--pend)}
 .ver{display:inline-block;font-weight:700;border:1px solid var(--line2);border-radius:999px;padding:1px 8px;margin-right:6px}
 </style>
 </head>
@@ -226,7 +227,7 @@ body[data-tab=coupons] .ticket .top small.rate{color:inherit;text-decoration:und
  <button data-tab="analysis"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Kupon Analizi</button>
 </nav>
 <main class="wrap" id="app"><div class="loading"><p>FootInsights arşivi yükleniyor…</p><div class="bar"><i id="pbar"></i></div><p class="micro" id="ptext"></p></div></main>
-<footer class="wrap"><span class="ver">v14</span>3 Aralık 2026 · Veri: <a href="https://footinsights.com/predictions/">FootInsights</a> tahminleri ve <a href="https://footinsights.com/data/">geçmiş CSV</a> (CC BY 4.0). Hesaplamalar TheTipsFootball f828546 kaynağındaki formüllerle yapılır. Eşleşme puanı kazanma olasılığı değildir.</footer>
+<footer class="wrap"><span class="ver">v15</span>3 Aralık 2026 · Veri: <a href="https://footinsights.com/predictions/">FootInsights</a> tahminleri ve <a href="https://footinsights.com/data/">geçmiş CSV</a> (CC BY 4.0). Hesaplamalar TheTipsFootball f828546 kaynağındaki formüllerle yapılır. Eşleşme puanı kazanma olasılığı değildir.</footer>
 <script>
 // Kupon paylaşım görseli: 1080 px genişlikte PNG, üç tasarım. Yalnız Canvas 2D; uygulamada ve testte aynı kod.
 // data: {app, title, dateLabel, savedLabel, status:'won'|'lost'|'pending', won, lost, pending, legs:[{home,away,league,time,label,trust,score,status,manual}]}
@@ -246,7 +247,8 @@ function scoreText(l){return l.score?l.score.replace(/\s*[–-]\s*/,' – '):'�
 const pctTR=n=>'%'+(Math.round(n*10)/10).toLocaleString('tr-TR');
 function successLine(d){const n=d.won+d.lost;if(!n)return 'Sonuçlar bekleniyor'+(d.pending?` · ${d.pending} tahmin`:'');return `${d.won}/${n} tahmin tuttu · Kupon başarısı ${pctTR(d.won/n*100)}`+(d.pending?` · ${d.pending} bekliyor`:'');}
 function ticket(d){
- const rowH=214,headH=390,footH=40,H=headH+d.legs.length*rowH+footH+80;
+ const types=d.types||[],typeH=types.length?124+types.length*62:0;
+ const rowH=214,headH=390,footH=40,H=headH+d.legs.length*rowH+footH+80+typeH;
  const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
  x.fillStyle='#0b5a3c';x.fillRect(0,0,W,H);pitch(x,0,0,W,H,.10);
  const cx=40,cy=40,cw=W-80,ch=H-80;
@@ -278,6 +280,19 @@ function ticket(d){
   x.font='italic '+F(800,30);x.fillStyle=col;x.fillText(l.status==='won'?'Tuttu':l.status==='lost'?'Tutmadı':'Bekliyor',bx+bw/2,by+bh-22);x.textAlign='left';
   y+=rowH;
  });
+ if(types.length){
+  x.fillStyle='#f4f6f2';rr(x,cx+PAD-24,y+10,cw-PAD*2+48,typeH-30,24);x.fill();
+  x.font=F(800,30);x.fillStyle='#0b5a3c';x.fillText('Tahmin türlerine göre',cx+PAD,y+62);
+  let ty=y+96;
+  for(const t of types){
+   const n=t.won+t.lost;x.font=F(700,28);x.fillStyle='#0f1f18';x.fillText(t.name,cx+PAD,ty+30);
+   const barX=cx+PAD+300,barW=cw-PAD*2-300-250;x.fillStyle='#dfe7e1';rr(x,barX,ty+12,barW,22,11);x.fill();
+   if(n){x.fillStyle=t.won===n?'#0e8a4c':t.won/n>=.5?'#3aa56b':'#d23a26';rr(x,barX,ty+12,Math.max(22,barW*t.won/n),22,11);x.fill();}
+   x.textAlign='right';x.font=F(800,28);x.fillStyle='#0f1f18';x.fillText(n?`${t.won}/${n} · ${pctTR(t.won/n*100)}`:'bekliyor',cx+cw-PAD,ty+30);
+   if(t.pending&&n){x.font=F(500,20);x.fillStyle='#8a6d00';x.fillText(`+${t.pending} bekliyor`,cx+cw-PAD,ty+54);}
+   x.textAlign='left';ty+=62;
+  }
+ }
  return c;
 }
 // ---------- B: Skorbord (gece) ----------
@@ -662,8 +677,11 @@ function viewPresets(){
 }
 
 function cStats(c){let won=0,lost=0;const legs=c.snapshot?.legs||[];for(const l of legs){const r=c.result?.matches?.[E.manualCandidateKey(l)];if(r?.status==='won')won++;else if(r?.status==='lost')lost++;}const n=won+lost;return {won,lost,pending:legs.length-n,n,rate:n?Math.round(won/n*1000)/10:null};}
+const catNames={'1x2':'Maç sonucu',dc:'Çifte şans',ou15:'1,5 Alt/Üst',ou25:'2,5 Alt/Üst',ou35:'3,5 Alt/Üst',btts:'KG Var/Yok'};
+function typeBreak(c){const m=new Map();for(const l of c.snapshot?.legs||[]){const k=l.selection.market,name=catNames[k]||l.selection.label;if(!m.has(name))m.set(name,{name,won:0,lost:0,pending:0,order:Object.keys(catNames).indexOf(k)});const r=c.result?.matches?.[E.manualCandidateKey(l)],t=m.get(name);if(r?.status==='won')t.won++;else if(r?.status==='lost')t.lost++;else t.pending++;}return [...m.values()].sort((a,b)=>(b.won+b.lost+b.pending)-(a.won+a.lost+a.pending)||a.order-b.order);}
+function typeBreakHtml(c){const ts=typeBreak(c);if(!ts.length)return '';return `<div class="tb">${ts.map(t=>{const n=t.won+t.lost;return `<div class="tb-row"><span class="tb-n">${esc(t.name)}</span><span class="tb-bar"><i style="width:${n?Math.max(4,t.won/n*100):0}%" class="${n&&t.won/n<.5?'low':''}"></i></span><span class="tb-v">${n?`${t.won}/${n} · %${nf(Math.round(t.won/n*1000)/10)}`:'bekliyor'}${t.pending&&n?` <small>+${t.pending} bekliyor</small>`:''}</span></div>`;}).join('')}</div>`;}
 function statsText(c){const t=cStats(c);return t.n?`${t.won}/${t.n} tuttu · %${nf(t.rate)}${t.pending?` · ${t.pending} bekliyor`:''}`:'Sonuçlar bekleniyor';}
-function shareData(c){const s=c.snapshot,t=cStats(c);return {title:s.archiveSearch?.filterName||'Manuel kupon',dateLabel:dayName(s.date),status:c.result?.status||'pending',won:t.won,lost:t.lost,pending:t.pending,legs:(s.legs||[]).map(l=>{const r=c.result?.matches?.[E.manualCandidateKey(l)];return {home:l.fixture.home,away:l.fixture.away,league:l.fixture.league,time:fmt(l.fixture.date,{day:'numeric',month:'short',weekday:'short',hour:'2-digit',minute:'2-digit'}),label:l.selection.label||E.footPredictionLabel(l.selection.market,l.selection.predicted),trust:Number.isInteger(l.selection.trust)?l.selection.trust:null,fit:Number.isFinite(l.score)?l.score:(l.archiveFit?.score??null),score:r&&(r.status==='won'||r.status==='lost')?r.score:null,status:r?.status==='won'||r?.status==='lost'?r.status:'pending'};})};}
+function shareData(c){const s=c.snapshot,t=cStats(c);return {title:s.archiveSearch?.filterName||'Manuel kupon',dateLabel:dayName(s.date),status:c.result?.status||'pending',won:t.won,lost:t.lost,pending:t.pending,types:typeBreak(c),legs:(s.legs||[]).map(l=>{const r=c.result?.matches?.[E.manualCandidateKey(l)];return {home:l.fixture.home,away:l.fixture.away,league:l.fixture.league,time:fmt(l.fixture.date,{day:'numeric',month:'short',weekday:'short',hour:'2-digit',minute:'2-digit'}),label:l.selection.label||E.footPredictionLabel(l.selection.market,l.selection.predicted),trust:Number.isInteger(l.selection.trust)?l.selection.trust:null,fit:Number.isFinite(l.score)?l.score:(l.archiveFit?.score??null),score:r&&(r.status==='won'||r.status==='lost')?r.score:null,status:r?.status==='won'||r?.status==='lost'?r.status:'pending'};})};}
 async function shareCoupon(c){
  try{await Promise.all(['900 52px Inter','800 30px Inter','700 30px Inter','500 25px Inter','italic 800 32px Inter'].map(f=>document.fonts.load(f)));}catch{}
  const canvas=window.renderCouponImage(shareData(c),'ticket');
@@ -716,7 +734,7 @@ async function importBackup(text){
 
 function couponSheet(){
  const c=st.coupons.find(x=>x.id===st.cOpen);if(!c)return '';const s=c.snapshot,a=s.archiveSearch,status=c.result?.status||'pending',now=Date.now();
- let h=`<div class="sheet" data-act="cclose-bg"><div role="dialog" aria-modal="true" aria-label="Kupon detayı"><div class="res-h"><div><h2>${esc(a?.filterName||'Manuel kupon')}</h2><p class="micro">${esc(dayName(s.date))} · ${s.legs.length} tahmin · kaydedildi ${esc(when(c.createdAt))}</p><p class="rate-l">${esc(cStats(c).n?`${cStats(c).won}/${cStats(c).n} tahmin tuttu · Kupon başarısı %${nf(cStats(c).rate)}${cStats(c).pending?` · ${cStats(c).pending} bekliyor`:''}`:'Sonuçlar bekleniyor')}</p></div><span class="stamp ${status}">${statusText[status]}</span></div>
+ let h=`<div class="sheet" data-act="cclose-bg"><div role="dialog" aria-modal="true" aria-label="Kupon detayı"><div class="res-h"><div><h2>${esc(a?.filterName||'Manuel kupon')}</h2><p class="micro">${esc(dayName(s.date))} · ${s.legs.length} tahmin · kaydedildi ${esc(when(c.createdAt))}</p><p class="rate-l">${esc(cStats(c).n?`${cStats(c).won}/${cStats(c).n} tahmin tuttu · Kupon başarısı %${nf(cStats(c).rate)}${cStats(c).pending?` · ${cStats(c).pending} bekliyor`:''}`:'Sonuçlar bekleniyor')}</p>${typeBreakHtml(c)}</div><span class="stamp ${status}">${statusText[status]}</span></div>
  <div class="row" style="margin:10px 0"><button class="btn pri" data-act="csettle">Sonuçları çek</button><button class="btn y" data-act="cshare">Paylaş</button><button class="btn" data-act="ccopy">Metni kopyala</button><button class="btn" data-act="cclose">Kapat</button></div>`;
  if(st.msg)h+=`<p class="notice ok" role="status">${esc(st.msg)}</p>`;if(st.err)h+=`<p class="notice err" role="alert">${esc(st.err)}</p>`;
  if(st.sharePreview)h+=`<div class="sharebox"><img src="${st.sharePreview}" alt="Kupon görseli"><button class="btn" data-act="sharex">Önizlemeyi kapat</button></div>`;
@@ -733,7 +751,7 @@ function couponSheet(){
  return h+`</div></div>`;
 }
 
-const VERSION='v14',VERSION_DATE='3 Aralık 2026';
+const VERSION='v15',VERSION_DATE='3 Aralık 2026';
 const icons={filter:'<path d="M4 5h16l-6 7v6l-4 2v-8z"/>',presets:'<path d="M6 3h12v18l-6-4-6 4z"/>',analysis:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',coupons:'<path d="M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4z"/><path d="M9 7v10" stroke-dasharray="2 2"/>'};
 function banner(){
  const t=st.tab,cnt=k=>st.coupons.filter(c=>(c.result?.status||'pending')===k).length;
