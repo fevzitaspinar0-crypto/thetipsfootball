@@ -643,6 +643,8 @@ export function deriveFromExamples(S,ids,supportPercent){
  return {suggestions:deriveArchiveRules(examples,sp),bestCount:examples.filter(f=>f.best?.correct===true).length,examples};
 }
 // body: {analysisDate, ids, filter, historyFilter, minScore, rangeMode, supportPercent, filterName}; preset: saved filter (optional)
+export function cleanTypes(v){return Array.isArray(v)?[...new Set(v.filter(x=>typeof x==='string'&&/^[a-z0-9_]+\/[^/]{1,20}$/i.test(x)))].slice(0,12):[];}
+export function typeLabel(k){const [m,p]=String(k).split('/');try{return footPredictionLabel(m,p);}catch{return k;}}
 export function archiveSearch(S,body,preset){
  const now=Date.now(),today=istDay.format(now);
  const validDay=v=>typeof v==='string'&&/^\d{4}-\d\d-\d\d$/.test(v)&&Number.isFinite(Date.parse(v+'T00:00:00Z'))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v;
@@ -670,6 +672,7 @@ export function archiveSearch(S,body,preset){
  const minScore=archiveMinScore(preset?preset.minScore:body.minScore);
  const rangeMode=preset?preset.rangeMode===true:body.rangeMode===true;
  const useFilter=filter??{rules:[]};
+ const excludeTypes=cleanTypes(preset?preset.excludeTypes:body.excludeTypes),excl=new Set(excludeTypes);
  const reference=preset?.reference??archiveReference(selected.map(historical),useFilter);
  const start=Date.parse(analysisDate+'T00:00:00+03:00'),end=start+86400000;
  const lookup=Object.values(historyFilter?.scopes??{}).some(Boolean)?createHistoryLookup(S.history,historicalDay?start:now):()=>({samples:0,correct:0});
@@ -683,6 +686,7 @@ export function archiveSearch(S,body,preset){
   const fixture={id,home:f.home,away:f.away,date:f.date,url:f.url,league:f.league,values,best:historicPicks?f.best:undefined};
   const evidenceByPick=new Map(),conditionsByPick=new Map();
   const picks=f.selections.flatMap(pick=>{
+   if(excl.has(pick.market+'/'+pick.predicted))return [];
    checked++;
    const gate=checkArchiveHistory(f,pick,historyFilter,lookup,wilson);
    evidenceByPick.set(pick,gate.evidence);conditionsByPick.set(pick,gate.conditions);
@@ -699,7 +703,7 @@ export function archiveSearch(S,body,preset){
    const correctness=scores.length===2?evaluateFootPick(pick.market,pick.predicted,scores[0],scores[1]):null;
    return {...pick,label:pick.label||footPredictionLabel(pick.market,pick.predicted),history:gate.evidence,...(correctness===null?{}:{outcome:{score:f.score,correct:correctness}})};
   });
-  const options=f.selections.map(p=>{
+  const options=f.selections.filter(p=>!excl.has(p.market+'/'+p.predicted)).map(p=>{
    const fit=scoreArchiveMatch(fixture,p,useFilter,reference);
    const conditions=fit.checks.map(({rule,value,state})=>({
     label:archiveMetrics[rule.metric]+' '+(rule.op==='between'?`${rule.value}–${rule.max}`:`${rule.op==='gte'?'≥':'≤'} ${rule.value}`),state,detail:value===undefined?undefined:`Maç değeri: ${value}`
@@ -717,7 +721,7 @@ export function archiveSearch(S,body,preset){
   return [{...fixture,fit:{...top.fit,score:total?Math.round(matched*10000/total)/100:0,matched,total},selections,couponPicks}];
  }).sort((a,b)=>b.fit.matched-a.fit.matched||(a.fit.distance??Infinity)-(b.fit.distance??Infinity)||a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
  const matches=[...new Map(rankedMatches.filter(f=>minScore===undefined||f.fit.score>=minScore).map(f=>[f.id,f])).values()];
- const settings={searchDate:analysisDate,filterName:preset?.name??(typeof body.filterName==='string'&&body.filterName.trim()&&body.filterName.length<=60?body.filterName:'Arşiv araması'),filter,historyFilter,minScore,rangeMode,supportPercent,ids:idsList,reference};
+ const settings={searchDate:analysisDate,filterName:preset?.name??(typeof body.filterName==='string'&&body.filterName.trim()&&body.filterName.length<=60?body.filterName:'Arşiv araması'),filter,historyFilter,minScore,rangeMode,supportPercent,ids:idsList,reference,...(excludeTypes.length?{excludeTypes}:{})};
  return {lookupNow:historicalDay?start:now,matches,listMatches:historicalDay?[]:matches.map(f=>archiveListMatch(f)),settings,filter,historyScopes:archiveHistoryScopes.filter(scope=>!!historyFilter?.scopes[scope]),analysisDate,historical:historicalDay,checked,missingTrust,upcomingExpired:upcoming.expired};
 }
 // action 'save-archive-coupon' (coupon built from a search's list matches)
@@ -741,7 +745,7 @@ export function buildArchiveCoupon(search,requested,chosenPicks,groupName){
   return {key:manualCandidateKey({fixture,selection}),fixture,selection,score:archiveFit.score,archiveFit};
  }));
  const filterName=groupName??payload.filterName;
- return {kind:'manual-analysis-coupon',date:payload.searchDate,archiveSearch:{filterName,searchDate:payload.searchDate,filter:payload.filter,historyFilter:payload.historyFilter,minScore:payload.minScore,rangeMode:payload.rangeMode,supportPercent:payload.supportPercent,ids:payload.ids,reference:payload.reference},legs};
+ return {kind:'manual-analysis-coupon',date:payload.searchDate,archiveSearch:{filterName,searchDate:payload.searchDate,filter:payload.filter,historyFilter:payload.historyFilter,minScore:payload.minScore,rangeMode:payload.rangeMode,supportPercent:payload.supportPercent,ids:payload.ids,reference:payload.reference,...(payload.excludeTypes?.length?{excludeTypes:payload.excludeTypes}:{})},legs};
 }
 // lib/automatic-results.ts automaticScore + lib/manual-coupon-results.ts status rule
 export function legScore(leg,home,away,manual,now=Date.now(),sourceLabel){
@@ -898,9 +902,9 @@ export function legChecks(item,filter,reference){
  });
 }
 // Backtest one filter over past days (historical searches; Trust is not published for past days, so minTrust is ignored).
-export function backtestDay(S,settings,filter,day){
+export function backtestDay(S,settings,filter,day,excludeTypes){
  const hf=settings.historyFilter?{scopes:settings.historyFilter.scopes||{}}:undefined;
- const preset={name:'test',filter,historyFilter:hf&&Object.keys(hf.scopes).length?hf:undefined,minScore:settings.minScore,rangeMode:false,supportPercent:settings.supportPercent,ids:settings.ids||[],reference:settings.reference||{}};
+ const preset={name:'test',filter,historyFilter:hf&&Object.keys(hf.scopes).length?hf:undefined,minScore:settings.minScore,rangeMode:false,supportPercent:settings.supportPercent,ids:settings.ids||[],reference:settings.reference||{},excludeTypes:excludeTypes??settings.excludeTypes};
  if(!validateArchiveFilter(filter)&&!preset.historyFilter)return {won:0,n:0};
  const r=archiveSearch(S,{analysisDate:day},preset);let won=0,n=0;
  const need=settings.minScore??100;
@@ -960,4 +964,52 @@ export function filterExamplesAB(S,rows,a,b){
   return true;
  });
  return {rows:out,noData};
+}
+
+// Combined suggestion packages: greedily combine changes on the user's settled tips.
+// Dengeli keeps ≥85% of the won tips, Sıkı ≥60%. Numbers come only from the coupons' results.
+function ruleOK(v,r){if(!Number.isFinite(v))return false;return r.op==='between'?v>=r.value&&v<=r.max:r.op==='gte'?v>=r.value:v<=r.value;}
+export function suggestionPackages(items,settings){
+ const settled=items.filter(i=>i.status!=='pending'),base=count(settled);
+ if(base.n<3)return [];
+ const filter=settings?.filter||{rules:[]},rules0=filter.rules||[];
+ const baseTypes=cleanTypes(settings?.excludeTypes),baseTrust=settings?.historyFilter?.minTrust;
+ // candidate changes as state transforms
+ const cands=[];
+ const vals=k=>{const v=[...new Set(settled.map(i=>i.values[k]).filter(Number.isFinite))].sort((a,b)=>a-b);if(v.length<=30)return v;return [...new Set(Array.from({length:30},(_,j)=>v[Math.round(j*(v.length-1)/29)]))];};
+ rules0.forEach((r,ri)=>{
+  const bounds=r.op==='between'?['gte','lte']:[r.op];
+  for(const op of bounds){const cur=r.op==='between'?(op==='gte'?r.value:r.max):r.value;
+   for(const t of vals(r.metric)){if(op==='gte'?t<=cur:t>=cur)continue;cands.push({slot:'r'+ri+op,apply:st=>{const x=st.rules[ri];st.rules[ri]=r.op==='between'?(op==='gte'?{...x,value:t}:{...x,max:t}):{...x,value:t};},text:`${archiveMetrics[r.metric]}: ${op==='gte'?'alt':'üst'} sınır ${trn(cur)} → ${trn(t)}`});}
+  }
+ });
+ const used=new Set(rules0.map(r=>r.metric));
+ for(const k of metricKeysA)if(!used.has(k))for(const op of ['gte','lte'])for(const t of vals(k))cands.push({slot:'a'+k,apply:st=>{st.rules.push({metric:k,op,value:t});},text:`Yeni koşul: ${archiveMetrics[k]} ${op==='gte'?'≥':'≤'} ${trn(t)}`});
+ for(const t of [...new Set(settled.map(i=>i.trust).filter(Number.isInteger))].sort((a,b)=>a-b))if(baseTrust===undefined||t>baseTrust)cands.push({slot:'trust',apply:st=>{st.minTrust=t;},text:`En düşük Trust ${t}/10`});
+ for(const t of new Set(settled.map(i=>i.type)))cands.push({slot:'type:'+t,apply:st=>{st.types.push(t);},text:`“${typeLabel(t)}” tahminlerini seçme`});
+ const keep=(st,i)=>st.rules.every((r,ri)=>ri<rules0.length&&r===rules0[ri]?true:ruleOK(i.values[r.metric],r))&&(st.minTrust===undefined||st.minTrust===baseTrust||(Number.isInteger(i.trust)&&i.trust>=st.minTrust))&&!st.types.includes(i.type);
+ const clone=st=>({rules:[...st.rules],minTrust:st.minTrust,types:[...st.types]});
+ const make=(minWonShare,name,desc)=>{
+  let st={rules:[...rules0],minTrust:baseTrust,types:[...baseTypes]},cur=count(settled),texts=[],slots=new Set();
+  for(let step=0;step<6;step++){
+   let best=null;
+   for(const c of cands){if(slots.has(c.slot))continue;const nx=clone(st);c.apply(nx);const kept=settled.filter(i=>keep(nx,i)),k=count(kept);
+    if(k.n<2||k.won<Math.ceil(base.won*minWonShare))continue;
+    const rl=(cur.n-cur.won)-(k.n-k.won);if(rl<1)continue;
+    const w=wl(k.won,k.n);if(w<=wl(cur.won,cur.n)+0.5)continue;
+    if(!best||w>best.w||(w===best.w&&k.n>best.k.n))best={c,nx,k,w};}
+   if(!best)break;
+   st=best.nx;cur=best.k;texts.push(best.c.text);slots.add(best.c.slot);
+  }
+  if(!texts.length)return null;
+  const removedLost=(base.n-base.won)-(cur.n-cur.won),removedWon=base.won-cur.won;
+  const newFilter={...filter,rules:st.rules};
+  return {name,desc,changes:texts,before:base,after:cur,wBefore:wl(base.won,base.n),wAfter:wl(cur.won,cur.n),removedLost,removedWon,weak:base.n<20||cur.n<10||removedLost<2,
+   filter:validateArchiveFilter(newFilter)?newFilter:filter,minTrust:st.minTrust,excludeTypes:st.types,trustChanged:st.minTrust!==baseTrust,typesChanged:st.types.length!==baseTypes.length};
+ };
+ const a=make(0.85,'Dengeli','Tutanların çoğunu korur, en belirgin zayıf noktaları eler.');
+ const b=make(0.6,'Sıkı','Daha az ama daha seçici tahmin; tutan bazı maçları da kaybedebilirsin.');
+ const out=[];if(a)out.push(a);
+ if(b&&(!a||b.changes.join('|')!==a.changes.join('|')))out.push(b);
+ return out;
 }
