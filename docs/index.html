@@ -219,6 +219,12 @@ nav.tabs{gap:2px}nav.tabs button{min-width:0;font-size:11px;padding:6px 1px;line
 .lsc b{font:800 22px/1 "Barlow Condensed",Inter,system-ui;letter-spacing:.02em}.lsc em{font-style:normal;font-size:11px;font-weight:800;margin-top:3px;letter-spacing:.02em}
 /* skor: renkli kutu */
 .ticket .leg .lsc{border-radius:12px;padding:7px 8px;background:var(--line);color:var(--mute)}.ticket .leg .lsc.won{background:light-dark(#11894d,#1f9a63);color:#fff}.ticket .leg .lsc.lost{background:light-dark(#c73a2a,#d94a37);color:#fff}
+
+.leg-d{position:relative}
+.lres b{font:800 20px/1 "Barlow Condensed",Inter,system-ui}.lres em{font-style:normal;font-weight:800;font-size:12px}
+/* detay sonuç: sağ üst kutu */
+.leg-d>p:first-child,.leg-d>h3,.leg-d>h3+div{padding-right:90px}.lres{position:absolute;top:12px;right:12px;width:80px;display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 4px;border-radius:12px;background:var(--line);color:var(--mute)}.lres.won{background:light-dark(#11894d,#1f9a63);color:#fff}.lres.lost{background:light-dark(#c73a2a,#d94a37);color:#fff}
+
 .pk{border:2px solid var(--acc-line);border-radius:16px;padding:12px 14px;margin:12px 0;background:var(--card)}.pk-s{border-color:#c89b2c}.pk-n{font-size:1.08rem}.pk h4{margin:10px 0 4px;font-size:.9rem}.pk-l{margin:4px 0;padding-left:20px}.pk-l li{margin:3px 0}.pk-e{display:flex;align-items:center;gap:14px;margin:6px 0}.pk-e div{display:flex;flex-direction:column}.pk-e .num{font-size:1.5rem}.pk-e span{font-size:.75rem;color:var(--mute)}.pk-e .ar{font-size:1.4rem;color:var(--mute)}
 .sg-h{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}.sugg .bt{font-weight:600;color:var(--ink)}
 table.cmp{width:100%;border-collapse:collapse;font-size:13px;min-width:540px}table.cmp th,table.cmp td{padding:7px 6px;border-top:1px solid var(--line);text-align:left;vertical-align:top}table.cmp th{font-size:12px;color:var(--mute)}table.cmp tr.inf td{background:var(--acc-soft)}
@@ -242,7 +248,7 @@ body[data-tab=coupons] .ticket .top small.rate{color:inherit;text-decoration:und
 <svg class="lines" viewBox="0 0 400 200" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g fill="none" stroke="#fff" stroke-width="1.6"><rect x="8" y="8" width="384" height="184"/><line x1="200" y1="8" x2="200" y2="192"/><circle cx="200" cy="100" r="34"/><rect x="8" y="55" width="52" height="90"/><rect x="340" y="55" width="52" height="90"/><rect x="8" y="80" width="18" height="40"/><rect x="374" y="80" width="18" height="40"/><path d="M60 78a26 26 0 0 1 0 44M340 78a26 26 0 0 0 0 44"/></g><circle cx="200" cy="100" r="2.5" fill="#fff"/></svg>
 <div class="wrap">
  <div class="brand"><i></i><span>TheTips<b>Football</b></span></div>
- <div class="verrow"><div class="appver">Sürüm 4.2</div><button class="setbtn" data-act="setopen" aria-label="Ayarlar">⚙️ Ayarlar</button></div>
+ <div class="verrow"><div class="appver">Sürüm 4.3</div><button class="setbtn" data-act="setopen" aria-label="Ayarlar">⚙️ Ayarlar</button></div>
  <div class="fresh" id="fresh"><span>Veriler yükleniyor…</span></div>
  <div class="board" id="board"><div><div class="num">–</div><span>yaklaşan maç</span></div><div><div class="num">–</div><span>arşiv maçı</span></div><div><div class="num">–</div><span>sonuçlanmış tahmin</span></div></div>
 </div>
@@ -255,7 +261,7 @@ body[data-tab=coupons] .ticket .top small.rate{color:inherit;text-decoration:und
  <button data-tab="daily"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 15h3"/></svg>Günlük Takip</button>
 </nav>
 <main class="wrap" id="app"><div class="loading"><p>FootInsights arşivi yükleniyor…</p><div class="bar"><i id="pbar"></i></div><p class="micro" id="ptext"></p></div></main>
-<footer class="wrap"><span class="ver">Sürüm 4.2</span>3 Aralık 2026 · Veri: <a href="https://footinsights.com/predictions/">FootInsights</a> tahminleri ve <a href="https://footinsights.com/data/">geçmiş CSV</a> (CC BY 4.0). Hesaplamalar TheTipsFootball f828546 kaynağındaki formüllerle yapılır. Eşleşme puanı kazanma olasılığı değildir.</footer>
+<footer class="wrap"><span class="ver">Sürüm 4.3</span>3 Aralık 2026 · Veri: <a href="https://footinsights.com/predictions/">FootInsights</a> tahminleri ve <a href="https://footinsights.com/data/">geçmiş CSV</a> (CC BY 4.0). Hesaplamalar TheTipsFootball f828546 kaynağındaki formüllerle yapılır. Eşleşme puanı kazanma olasılığı değildir.</footer>
 <script>
 // Kupon paylaşım görseli: 1080 px genişlikte PNG, üç tasarım. Yalnız Canvas 2D; uygulamada ve testte aynı kod.
 // data: {app, title, dateLabel, savedLabel, status:'won'|'lost'|'pending', won, lost, pending, legs:[{home,away,league,time,label,trust,score,status,manual}]}
@@ -949,7 +955,7 @@ function couponSheet(){
  if(s.auto)h+=`<details class="box autobox2" data-d="cauto-${esc(c.id)}"${od('cauto-'+c.id,false)}><summary>🤖 Otomatik seçim · Neden bu tahminler seçildi?</summary><div class="micro" style="padding-bottom:10px"><p>Bu kuponun tahminleri “${esc(groupOf(c))}” filtresinin karnesine göre otomatik seçildi (${esc(when(s.auto.at))}).${s.auto.edited?' Sonradan elle değişiklik yapıldı.':''}</p><ul class="pk-l">${(s.auto.summary||[]).map(l=>`<li>${esc(l)}</li>`).join('')}</ul><p><b>Tahmin tahmin nedenler:</b></p><ol class="pk-l">${s.legs.map(l=>`<li><b>${esc(l.fixture.home)} – ${esc(l.fixture.away)} · ${esc(l.selection.label)}</b><br>${esc(s.auto.legs?.[E.manualCandidateKey(l)]||'—')}</li>`).join('')}</ol><p>Tahmini başarı, bu filtrenin geçmiş kuponlarına dayanan bir sıralama ölçüsüdür; kazanma olasılığı veya garanti değildir. Bu açıklama paylaşım görselinde yer almaz.</p></div></details>`;
  h+=s.legs.map((l,i)=>{const k=E.manualCandidateKey(l),r=c.result?.matches?.[k],started=Date.parse(l.fixture.date)<=now;
   return `<section class="leg-d"><p class="micro" style="margin:0">SEÇİM ${i+1} · ${esc(l.fixture.league||'Lig bilgisi yok')} · ${esc(when(l.fixture.date))}</p><h3>${esc(l.fixture.home)} – ${esc(l.fixture.away)}</h3>
-  <div><span class="pl" style="font-weight:700">${esc(l.selection.label)}</span>${Number.isInteger(l.selection.rank)?` <span class="first">${l.selection.rank}. tahmin</span>`:''}${trustTag(l.selection.trust)} <span class="tag">${esc(scoreLbl(c))} ${nf(l.score)}/100</span> ${r?`<span class="tag big ${r.status}"><b>${esc(r.score)}</b> · <em>${r.status==='won'?'Tuttu':'Tutmadı'}</em>${r.manual?' · elle':''}</span>`:'<span class="tag pending">Sonuç bekleniyor</span>'}</div>
+  <div><span class="pl" style="font-weight:700">${esc(l.selection.label)}</span>${Number.isInteger(l.selection.rank)?` <span class="first">${l.selection.rank}. tahmin</span>`:''}${trustTag(l.selection.trust)} <span class="tag">${esc(scoreLbl(c))} ${nf(l.score)}/100</span></div>${(()=>{const stt=r&&(r.status==='won'||r.status==='lost')?r.status:'pending';return `<div class="lres ${stt}"><b>${stt==='pending'?'–':esc(String(r.score).replace(/\s*[–-]\s*/,'–'))}</b><em>${stt==='won'?'✓ Tuttu':stt==='lost'?'✗ Tutmadı':'Bekliyor'}${r?.manual?' · elle':''}</em></div>`;})()}
   ${s.auto?.legs?.[k]?`<p class="autor">🤖 ${esc(s.auto.legs[k])}</p>`:''}
   ${r?E.lockedOutcomes(l,r).map(t=>`<p class="lockline">🔒 ${esc(t.label)} vardı, filtre kapattı → <b class="${t.correct?'won':'lost'}">${t.correct?'tutardı':'tutmazdı'}</b></p>`).join(''):''}
   ${l.archiveFit?`<details data-d="lf-${esc(c.id)}-${i}"${od('lf-'+c.id+'-'+i,false)}><summary class="micro" style="cursor:pointer">Koşul ayrıntıları · ${l.archiveFit.matched}/${l.archiveFit.total} · ${nf(l.archiveFit.score)}/100</summary>${condList(l.archiveFit.conditions)}</details>`:'<p class="micro">Bu eski kayıtta koşul detayı yok.</p>'}
@@ -964,7 +970,7 @@ function couponSheet(){
  return h+`</div></div>`;
 }
 
-const VERSION='4.2',VERSION_DATE='3 Aralık 2026';
+const VERSION='4.3',VERSION_DATE='3 Aralık 2026';
 const icons={filter:'<path d="M4 5h16l-6 7v6l-4 2v-8z"/>',presets:'<path d="M6 3h12v18l-6-4-6 4z"/>',analysis:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',coupons:'<path d="M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4z"/><path d="M9 7v10" stroke-dasharray="2 2"/>',daily:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 15h3"/>'};
 function banner(){
  const t=st.tab,cnt=k=>st.coupons.filter(c=>(c.result?.status||'pending')===k).length;
