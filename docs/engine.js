@@ -1050,3 +1050,21 @@ export function splitByChange(items,settings,change){
  const byDate=(a,b)=>b.item.leg.fixture.date.localeCompare(a.item.leg.fixture.date);
  return {kept:kept.sort(byDate),removed:removed.sort(byDate)};
 }
+
+// Old app "Manuel Analiz" settings → archive history filter (only what maps 1:1).
+export function manualToArchive(analysis){
+ const st=analysis?.settings;if(!st)return null;
+ const scopes={},not=[];
+ for(const k of archiveHistoryScopes){const v=st.scopes?.[k];if(!v?.enabled)continue;
+  const samples=Math.max(1,Math.round(+v.minSamples||1)),rate=Math.min(100,Math.max(0,+v.minRate||0)),wilson=Math.min(100,Math.max(0,+v.minLower||0));
+  scopes[k]={samples,rate,wilson};
+  if(v.advanced?.comparisons?.length||v.advanced?.wilsonMin!==undefined)not.push(`${archiveHistoryLabels[k]}: gelişmiş karşılaştırma`);}
+ const minTrust=Number.isInteger(st.minTrust)&&st.minTrust>0?st.minTrust:undefined;
+ let historyFilter;try{historyFilter=validateArchiveHistory(minTrust!==undefined||Object.keys(scopes).length?{scopes,...(minTrust!==undefined?{minTrust}:{})}:undefined);}catch{historyFilter=undefined;}
+ not.unshift('Puan ağırlıkları (geçmiş, Trust, Wilson karışımı)');
+ if(st.scoreFilters?.minEach!==undefined)not.push(`Her geçmiş en az ${st.scoreFilters.minEach} puan`);
+ if(st.scoreFilters?.gaps?.length)not.push(`${st.scoreFilters.gaps.length} puan farkı kuralı`);
+ if(st.extraSets?.length)not.push(`${st.extraSets.length} ek ayar seti`);
+ if(st.teamStats?.enabled)not.push('Takım istatistikleri puanı');
+ return {historyFilter,notCarried:not};
+}
