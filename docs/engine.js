@@ -1200,7 +1200,7 @@ export function autoPick(P,result,count,A,firstOnly,opt={}){
   picks[c.m.id]=sel.map(x=>x.key);
   const order=(c.m.couponPicks??c.m.selections??[]).map(k);
   sel.forEach((x,i)=>{const r=order.indexOf(x.key)+1;reasons[c.m.id+'|'+x.key]=`${r?r+'. tahmin · ':''}Tahmini başarı %${trn(x.p)} — ${x.parts.map(q=>q.txt).join(' · ')}${i===1?' · karnede 2 tahminli maçlar da başarılı olduğu için ikinci tahmin eklendi':''}`;});}
- return {picks,reasons,available:cands.length,count:chosen.length,twoOK,method,mode,safeShort:mode==='safe'&&chosen.length<count};
+ return {picks,reasons,available:cands.length,count:chosen.length,twoOK,method,mode,safeShort:mode==='safe'&&chosen.length<count,order:chosen.map(c=>c.m.id),scores:Object.fromEntries(chosen.map(c=>[c.m.id,`tahmini başarı %${trn(c.est[0].p)}`]))};
 }
 function autoPickHistory(S,result,count,firstOnly,mode,P){
  const listed=new Map(result.listMatches.map(m=>[m.id,m]));
@@ -1217,7 +1217,7 @@ function autoPickHistory(S,result,count,firstOnly,mode,P){
  for(const c of chosen){const e=c.est[0];picks[c.m.id]=[e.key];
   const others=e.h.all.filter(x=>x.scope!==e.h.best.scope);
   reasons[c.m.id+'|'+e.key]=`${e.rank?e.rank+'. tahmin · ':''}En güçlü geçmiş — ${line(e.h.best)}${others.length?' · Diğer: '+others.map(line).join(' · '):''}${e.kp?` · Karne (%30 katkı): tahmini başarı %${trn(e.kp.p)} — ${e.kp.parts.map(q=>q.txt).join(' · ')}`:''}`;}
- return {picks,reasons,available:cands.length,count:chosen.length,twoOK:false,method:'history',mode,safeShort:mode==='safe'&&chosen.length<count};
+ return {picks,reasons,available:cands.length,count:chosen.length,twoOK:false,method:'history',mode,safeShort:mode==='safe'&&chosen.length<count,order:chosen.map(c=>c.m.id),scores:Object.fromEntries(chosen.map(c=>[c.m.id,c.est[0].kp?`puan %${trn(c.est[0].score)}`:`Wilson %${trn(c.est[0].h.best.wilson)}`]))};
 }
 
 // "Geçmişte dene" records for the auto pick (optional second source; no Trust in past days).
