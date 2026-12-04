@@ -195,6 +195,7 @@ nav.tabs button{transition:background .2s}
 .bar-row .bt{height:10px;border-radius:6px;background:var(--line2);overflow:hidden}.bar-row .bt i{display:block;height:100%;background:var(--won)}.bar-row .bn{white-space:nowrap;font-weight:600;font-size:13px}
 .sugg{border:1px solid var(--acc-line);background:var(--acc-soft);border-radius:14px;padding:10px 12px;margin:10px 0}.sugg.weak{background:var(--card);border-style:dashed}
 .btn.sm{min-height:0;padding:2px 7px;font-size:.75rem;margin-left:4px}
+.pick.locked{opacity:.55}.pick.locked .lk{font-size:1rem;line-height:1.6}.lockline{margin:6px 0 0;font-size:.8rem;color:var(--mute);font-style:italic}.lockline b.won{color:var(--won)}.lockline b.lost{color:var(--lost)}.lockbox{border:1px dashed var(--line);border-radius:12px;padding:8px 12px;margin:10px 0}
 .pk{border:2px solid var(--acc-line);border-radius:16px;padding:12px 14px;margin:12px 0;background:var(--card)}.pk-s{border-color:#c89b2c}.pk-n{font-size:1.08rem}.pk h4{margin:10px 0 4px;font-size:.9rem}.pk-l{margin:4px 0;padding-left:20px}.pk-l li{margin:3px 0}.pk-e{display:flex;align-items:center;gap:14px;margin:6px 0}.pk-e div{display:flex;flex-direction:column}.pk-e .num{font-size:1.5rem}.pk-e span{font-size:.75rem;color:var(--mute)}.pk-e .ar{font-size:1.4rem;color:var(--mute)}
 .sg-h{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}.sugg .bt{font-weight:600;color:var(--ink)}
 table.cmp{width:100%;border-collapse:collapse;font-size:13px;min-width:540px}table.cmp th,table.cmp td{padding:7px 6px;border-top:1px solid var(--line);text-align:left;vertical-align:top}table.cmp th{font-size:12px;color:var(--mute)}table.cmp tr.inf td{background:var(--acc-soft)}
@@ -229,7 +230,7 @@ body[data-tab=coupons] .ticket .top small.rate{color:inherit;text-decoration:und
  <button data-tab="analysis"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Kupon Analizi</button>
 </nav>
 <main class="wrap" id="app"><div class="loading"><p>FootInsights arşivi yükleniyor…</p><div class="bar"><i id="pbar"></i></div><p class="micro" id="ptext"></p></div></main>
-<footer class="wrap"><span class="ver">v17</span>3 Aralık 2026 · Veri: <a href="https://footinsights.com/predictions/">FootInsights</a> tahminleri ve <a href="https://footinsights.com/data/">geçmiş CSV</a> (CC BY 4.0). Hesaplamalar TheTipsFootball f828546 kaynağındaki formüllerle yapılır. Eşleşme puanı kazanma olasılığı değildir.</footer>
+<footer class="wrap"><span class="ver">v18</span>3 Aralık 2026 · Veri: <a href="https://footinsights.com/predictions/">FootInsights</a> tahminleri ve <a href="https://footinsights.com/data/">geçmiş CSV</a> (CC BY 4.0). Hesaplamalar TheTipsFootball f828546 kaynağındaki formüllerle yapılır. Eşleşme puanı kazanma olasılığı değildir.</footer>
 <script>
 // Kupon paylaşım görseli: 1080 px genişlikte PNG, üç tasarım. Yalnız Canvas 2D; uygulamada ve testte aynı kod.
 // data: {app, title, dateLabel, savedLabel, status:'won'|'lost'|'pending', won, lost, pending, legs:[{home,away,league,time,label,trust,score,status,manual}]}
@@ -599,8 +600,10 @@ function resultsInner(ctx,R){const r=R.result;
   for(const f of rows){
    const opts=f.couponPicks??f.selections,chosen=R.picks[f.id]||[],first=r.listMatches.find(m=>m.id===f.id)?.firstPick;
    h+=`<article class="match${full?'':' near'}"><header><div><div class="teams">${esc(f.home)} – ${esc(f.away)}</div><div class="meta">${esc(when(f.date))} · ${esc(f.league||'Lig bilgisi yok')} · <a href="${esc(f.url)}" target="_blank" rel="noreferrer">FootInsights ↗</a></div></div><div class="ring" style="--p:${f.fit.score}" title="Eşleşme puanı"><b>${nf(Math.round(f.fit.score))}<small>${f.fit.matched}/${f.fit.total}</small></b></div></header>`;
-   if(canSave)h+=`<div class="sel"><label class="check"><input type="checkbox" data-ch="mid" data-ctx="${ctx}" data-id="${esc(f.id)}"${R.ids.has(f.id)?' checked':''}>Kupona ekle</label><span class="micro">${chosen.length?chosen.length+' tahmin işaretli':'Kutu seçmezsen 1. tahmin kaydedilir'}</span></div>`;
-   h+=opts.map((p,i)=>`<div class="pick">${canSave?`<input type="checkbox" aria-label="${esc(p.label)} tahminini işaretle" data-ch="pk" data-ctx="${ctx}" data-id="${esc(f.id)}" data-k="${esc(pickKey(p))}"${chosen.includes(pickKey(p))?' checked':''}>`:'<span></span>'}<div><span class="pl">${esc(p.label)}</span>${trustTag(p.trust)}${first&&pickKey(first)===pickKey(p)?'<span class="first">1. tahmin</span>':''}${p.outcome?` <span class="tag ${p.outcome.correct?'won':'lost'}">${esc(p.outcome.score)} · ${p.outcome.correct?'Tuttu':'Tutmadı'}</span>`:''}
+   const listed=!canSave||r.listMatches.some(m=>m.id===f.id);
+   if(canSave&&!listed)h+=`<div class="sel"><span class="micro">🔒 Bu maçta seçilebilir tahmin yok: filtreye uyan tahmin, filtrede kapalı bir türde.</span></div>`;
+   if(canSave&&listed)h+=`<div class="sel"><label class="check"><input type="checkbox" data-ch="mid" data-ctx="${ctx}" data-id="${esc(f.id)}"${R.ids.has(f.id)?' checked':''}>Kupona ekle</label><span class="micro">${chosen.length?chosen.length+' tahmin işaretli':'Kutu seçmezsen 1. tahmin kaydedilir'}</span></div>`;
+   h+=opts.map((p,i)=>p.locked?`<div class="pick locked"><span class="lk" aria-hidden="true">🔒</span><div><span class="pl">${esc(p.label)}</span>${trustTag(p.trust)} <span class="tag">Filtrede kapalı</span>${p.outcome?` <span class="tag ${p.outcome.correct?'won':'lost'}">${esc(p.outcome.score)} · ${p.outcome.correct?'Tuttu':'Tutmadı'}</span>`:''}<p class="micro" style="margin:2px 0 0">Bu tür filtrede kapalı olduğu için seçilemez.</p></div></div>`:`<div class="pick">${canSave&&listed?`<input type="checkbox" aria-label="${esc(p.label)} tahminini işaretle" data-ch="pk" data-ctx="${ctx}" data-id="${esc(f.id)}" data-k="${esc(pickKey(p))}"${chosen.includes(pickKey(p))?' checked':''}>`:'<span></span>'}<div><span class="pl">${esc(p.label)}</span>${trustTag(p.trust)}${first&&pickKey(first)===pickKey(p)?'<span class="first">1. tahmin</span>':''}${p.outcome?` <span class="tag ${p.outcome.correct?'won':'lost'}">${esc(p.outcome.score)} · ${p.outcome.correct?'Tuttu':'Tutmadı'}</span>`:''}
     ${histLine(p,r.historyScopes,ctx,f.id)}${p.conditionFit?`<details data-d="cf-${esc(f.id)}-${esc(pickKey(p))}"${od('cf-'+f.id+'-'+pickKey(p),false)}><summary class="micro" style="cursor:pointer">Koşul ayrıntıları · ${p.conditionFit.matched}/${p.conditionFit.total} · ${nf(p.conditionFit.score)}/100</summary>${condList(p.conditionFit.conditions)}</details>`:''}</div></div>`).join('');
    h+=`</article>`;
   }
@@ -746,6 +749,7 @@ function couponSheet(){
  h+=s.legs.map((l,i)=>{const k=E.manualCandidateKey(l),r=c.result?.matches?.[k],started=Date.parse(l.fixture.date)<=now;
   return `<section class="leg-d"><p class="micro" style="margin:0">SEÇİM ${i+1} · ${esc(l.fixture.league||'Lig bilgisi yok')} · ${esc(when(l.fixture.date))}</p><h3>${esc(l.fixture.home)} – ${esc(l.fixture.away)}</h3>
   <div><span class="pl" style="font-weight:700">${esc(l.selection.label)}</span>${trustTag(l.selection.trust)} <span class="tag">${esc(scoreLbl(c))} ${nf(l.score)}/100</span> ${r?`<span class="tag big ${r.status}"><b>${esc(r.score)}</b> · <em>${r.status==='won'?'Tuttu':'Tutmadı'}</em>${r.manual?' · elle':''}</span>`:'<span class="tag pending">Sonuç bekleniyor</span>'}</div>
+  ${r?E.lockedOutcomes(l,r).map(t=>`<p class="lockline">🔒 ${esc(t.label)} vardı, filtre kapattı → <b class="${t.correct?'won':'lost'}">${t.correct?'tutardı':'tutmazdı'}</b></p>`).join(''):''}
   ${l.archiveFit?`<details data-d="lf-${esc(c.id)}-${i}"${od('lf-'+c.id+'-'+i,false)}><summary class="micro" style="cursor:pointer">Koşul ayrıntıları · ${l.archiveFit.matched}/${l.archiveFit.total} · ${nf(l.archiveFit.score)}/100</summary>${condList(l.archiveFit.conditions)}</details>`:'<p class="micro">Bu eski kayıtta koşul detayı yok.</p>'}
   <div class="hist" style="margin-top:6px"><span>Geçmiş maçlar:</span>${E.archiveHistoryScopes.map(k=>`<button class="hbtn" data-act="chist" data-i="${i}" data-scope="${k}">${esc(scopeShort[k])} <i>›</i></button>`).join('')}</div>
   ${started?(st.cEdit===k?`<div class="score-in" style="margin-top:8px"><input type="number" inputmode="numeric" min="0" max="99" aria-label="Ev sahibi skoru" data-sc="h" data-k="${esc(k)}" value="${r?.home??''}"><span>–</span><input type="number" inputmode="numeric" min="0" max="99" aria-label="Deplasman skoru" data-sc="a" data-k="${esc(k)}" value="${r?.away??''}"><button class="btn pri" data-act="cscore" data-k="${esc(k)}">Kaydet</button></div><button class="hbtn" data-act="cedit" data-k="">Vazgeç</button>`:`<button class="hbtn" data-act="cedit" data-k="${esc(k)}">Elle skor gir <i>›</i></button>`):''}
@@ -756,7 +760,7 @@ function couponSheet(){
  return h+`</div></div>`;
 }
 
-const VERSION='v17',VERSION_DATE='3 Aralık 2026';
+const VERSION='v18',VERSION_DATE='3 Aralık 2026';
 const icons={filter:'<path d="M4 5h16l-6 7v6l-4 2v-8z"/>',presets:'<path d="M6 3h12v18l-6-4-6 4z"/>',analysis:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',coupons:'<path d="M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4z"/><path d="M9 7v10" stroke-dasharray="2 2"/>'};
 function banner(){
  const t=st.tab,cnt=k=>st.coupons.filter(c=>(c.result?.status||'pending')===k).length;
@@ -815,7 +819,9 @@ function viewAnalysis(){
 function pkSaveable(d,p){const f=E.validateArchiveFilter(p.filter);return !!f||p.minTrust!==undefined||Object.keys(d.settings.historyFilter?.scopes||{}).length>0;}
 function pkSection(d){
  const {g,pk}=d;
- let h=`<section class="card pkcard"><div class="step"><span class="n">7</span><div><h2>Toplu öneriler</h2><p>Yukarıdaki önerilerden birlikte işe yarayanlar tek pakette. Rakamlar senin kuponlarının sonuçlarından hesaplanır.</p></div></div>`;
+ const ls=E.lockedSummary(d.items),ex=d.settings.excludeTypes||[];
+ let lockH='';if(ls.n||ex.length)lockH=`<div class="lockbox"><b>🔒 Kapattığın türler</b>${ex.length?`<p class="micro" style="margin:2px 0">Bu filtrede kapalı: ${ex.map(k=>esc(E.typeLabel(k))).join(', ')}</p>`:''}${ls.n?`<p class="micro" style="margin:2px 0">Kuponlarındaki maçlarda ${ls.n} kez çıktı: <b>${ls.won}</b> tanesi tutardı, <b>${ls.n-ls.won}</b> tanesi tutmazdı.${ls.n-ls.won>ls.won?' Kapatmak şimdiye kadar doğru görünüyor.':ls.won>ls.n-ls.won?' Kapattıkların daha çok tutuyor; bu kararı gözden geçirebilirsin.':''}</p>${ls.types.length>1?`<p class="micro" style="margin:2px 0">${ls.types.map(t=>`${esc(t.label)}: ${t.won}/${t.n}`).join(' · ')}</p>`:''}`:'<p class="micro" style="margin:2px 0">Henüz sonuçlanmış maçta kapalı tahmin çıkmadı.</p>'}</div>`;
+ let h=`<section class="card pkcard"><div class="step"><span class="n">7</span><div><h2>Toplu öneriler</h2><p>Yukarıdaki önerilerden birlikte işe yarayanlar tek pakette. Rakamlar senin kuponlarının sonuçlarından hesaplanır.</p></div></div>`+lockH;
  if(!pk.length)return h+`<p class="micro">Bu grupta birlikte uygulanınca başarıyı artıran bir değişiklik bulunamadı. Daha çok sonuçlanmış tahmin oldukça burada paket çıkabilir.</p></section>`;
  pk.forEach((p,i)=>{const key=g+'|pk'+i,bt=st.an.bt[key],save=pkSaveable(d,p),rb=E.rate(p.before.won,p.before.n),ra=E.rate(p.after.won,p.after.n);
   h+=`<div class="pk ${p.name==='Sıkı'?'pk-s':'pk-d'}"><div class="sg-h"><b class="pk-n">${esc(p.name)} paket</b>${p.weak?'<span class="tag pending">Zayıf kanıt</span>':'<span class="tag won">Daha güçlü kanıt</span>'}</div>
@@ -920,7 +926,7 @@ document.addEventListener('click',e=>{
   popv(){const arr=R.pop==='types'?R.types:R.trust,v=t.dataset.v,i=arr.indexOf(v);i<0?arr.push(v):arr.splice(i,1);},
   popclear(){(R.pop==='types'?R.types:R.trust).length=0;},popclose(){R.pop=null;},
   mark(){const types=new Set(R.types),trust=new Set(R.trust),choices={};
-   for(const m of R.result.matches){const keys=(m.couponPicks??m.selections).filter(p=>(!types.size||types.has(pickKey(p)))&&(!trust.size||typeof p.trust==='number'&&trust.has(String(p.trust)))).map(pickKey);if(keys.length)choices[m.id]=keys;}
+   for(const m of R.result.matches){if(!R.result.listMatches.some(x=>x.id===m.id))continue;const keys=(m.couponPicks??m.selections).filter(p=>!p.locked&&(!types.size||types.has(pickKey(p)))&&(!trust.size||typeof p.trust==='number'&&trust.has(String(p.trust)))).map(pickKey);if(keys.length)choices[m.id]=keys;}
    const ids=Object.keys(choices),count=Object.values(choices).reduce((n,k)=>n+k.length,0);
    if(!count){R.notice='Bu ölçütlere uyan tahmin bulunamadı. Mevcut seçimlerin korundu.';return;}
    R.ids=new Set(ids);R.picks=choices;R.saved=false;R.pop=null;R.notice=`${ids.length} maçta ${count} tahmin işaretlendi.`;},
@@ -959,7 +965,7 @@ document.addEventListener('click',e=>{
   async ccopy(){const c=st.coupons.find(x=>x.id===st.cOpen),s=c.snapshot;const txt=[`${groupOf({snapshot:s})} · ${dayName(s.date)}`,...s.legs.map(l=>`${l.fixture.home} – ${l.fixture.away} (${when(l.fixture.date)}): ${l.selection.label} · ${esc(scoreLbl(c))} ${nf(l.score)}/100`),'TheTipsFootball · veri: FootInsights'].join('\n');await navigator.clipboard.writeText(txt);st.msg='Kupon metni kopyalandı.';},
   async cpreset(){const c=st.coupons.find(x=>x.id===st.cOpen),a=c.snapshot.archiveSearch,name=(st.cPresetName||'').trim();
    if(!name||name.length>60)throw new Error('1–60 karakterlik bir filtre adı girin.');const key=E.archiveCouponFilterSignature(a);if(!key)throw new Error('Kuponun arşiv koşulları bulunamadı.');
-   const rec={kind:'preset',id:'p-'+uid(),name,createdAt:new Date().toISOString(),filter:a.filter??{rules:[]},historyFilter:a.historyFilter,minScore:a.minScore,rangeMode:a.rangeMode,supportPercent:a.supportPercent??75,ids:a.ids??[],reference:a.reference??{},couponGroupName:true};
+   const rec={kind:'preset',id:'p-'+uid(),name,createdAt:new Date().toISOString(),filter:a.filter??{rules:[]},historyFilter:a.historyFilter,minScore:a.minScore,rangeMode:a.rangeMode,supportPercent:a.supportPercent??75,ids:a.ids??[],reference:a.reference??{},couponGroupName:true,...(a.excludeTypes?.length?{excludeTypes:[...a.excludeTypes]}:{})};
    await store.put(rec);st.presets.unshift(rec);
    for(const x of st.coupons)if(E.archiveCouponFilterSignature(x.snapshot.archiveSearch)===key){x.snapshot.archiveSearch.filterName=name;await store.put(x);}
    st.cPresetName=null;st.msg=`“${name}” filtresi oluşturuldu; aynı koşullu kuponlar bu adla gruplandı.`;},

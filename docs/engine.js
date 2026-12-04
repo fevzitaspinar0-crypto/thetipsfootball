@@ -645,6 +645,14 @@ export function deriveFromExamples(S,ids,supportPercent){
 // body: {analysisDate, ids, filter, historyFilter, minScore, rangeMode, supportPercent, filterName}; preset: saved filter (optional)
 export function cleanTypes(v){return Array.isArray(v)?[...new Set(v.filter(x=>typeof x==='string'&&/^[a-z0-9_]+\/[^/]{1,20}$/i.test(x)))].slice(0,12):[];}
 export function typeLabel(k){const [m,p]=String(k).split('/');try{return footPredictionLabel(m,p);}catch{return k;}}
+function lockAwareList(matches,excl){
+ const k=p=>p.market+'/'+p.predicted;
+ return matches.flatMap(f=>{const m=archiveListMatch(f);if(!excl.size)return [m];
+  const locked=(m.couponPicks||[]).filter(p=>excl.has(k(p))).map(({market,predicted,label})=>({market,predicted,label}));
+  if(m.firstPick&&excl.has(k(m.firstPick))){const alt=(m.couponPicks||[]).find(p=>!excl.has(k(p)));if(!alt)return [];m.firstPick={market:alt.market,predicted:alt.predicted,label:alt.label,trust:alt.trust};}
+  if(m.couponPicks)m.couponPicks=m.couponPicks.filter(p=>!excl.has(k(p)));
+  return [{...m,...(locked.length?{lockedTips:locked}:{})}];});
+}
 export function archiveSearch(S,body,preset){
  const now=Date.now(),today=istDay.format(now);
  const validDay=v=>typeof v==='string'&&/^\d{4}-\d\d-\d\d$/.test(v)&&Number.isFinite(Date.parse(v+'T00:00:00Z'))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v;
@@ -686,7 +694,6 @@ export function archiveSearch(S,body,preset){
   const fixture={id,home:f.home,away:f.away,date:f.date,url:f.url,league:f.league,values,best:historicPicks?f.best:undefined};
   const evidenceByPick=new Map(),conditionsByPick=new Map();
   const picks=f.selections.flatMap(pick=>{
-   if(excl.has(pick.market+'/'+pick.predicted))return [];
    checked++;
    const gate=checkArchiveHistory(f,pick,historyFilter,lookup,wilson);
    evidenceByPick.set(pick,gate.evidence);conditionsByPick.set(pick,gate.conditions);
@@ -694,16 +701,17 @@ export function archiveSearch(S,body,preset){
    if(!gate.passed)return [];
    return [{pick,gate,fit:scoreArchiveMatch(fixture,pick,useFilter,reference)}];
   }).sort((a,b)=>b.fit.matched-a.fit.matched||(b.pick.trust??-1)-(a.pick.trust??-1));
+  const isL=p=>excl.has(p.market+'/'+p.predicted);
   const top=picks[0];
   if(!top||filter&&!top.fit.matched)return [];
   const gateCount=Object.keys(historyFilter?.scopes??{}).length+Number(historyFilter?.minTrust!==undefined);
   const total=top.fit.total+gateCount,matched=top.fit.matched+gateCount;
-  const selections=picks.filter(p=>p.fit.matched===top.fit.matched).map(({pick,gate})=>{
+  const selections=picks.filter(p=>p.fit.matched===top.fit.matched).sort((a,b)=>isL(a.pick)-isL(b.pick)).map(({pick,gate})=>{
    const scores=historicalDay&&f.score?String(f.score).split('–').map(Number):[];
    const correctness=scores.length===2?evaluateFootPick(pick.market,pick.predicted,scores[0],scores[1]):null;
-   return {...pick,label:pick.label||footPredictionLabel(pick.market,pick.predicted),history:gate.evidence,...(correctness===null?{}:{outcome:{score:f.score,correct:correctness}})};
+   return {...pick,label:pick.label||footPredictionLabel(pick.market,pick.predicted),history:gate.evidence,...(isL(pick)?{locked:true}:{}),...(correctness===null?{}:{outcome:{score:f.score,correct:correctness}})};
   });
-  const options=f.selections.filter(p=>!excl.has(p.market+'/'+p.predicted)).map(p=>{
+  const options=f.selections.map(p=>{
    const fit=scoreArchiveMatch(fixture,p,useFilter,reference);
    const conditions=fit.checks.map(({rule,value,state})=>({
     label:archiveMetrics[rule.metric]+' '+(rule.op==='between'?`${rule.value}–${rule.max}`:`${rule.op==='gte'?'≥':'≤'} ${rule.value}`),state,detail:value===undefined?undefined:`Maç değeri: ${value}`
@@ -712,7 +720,7 @@ export function archiveSearch(S,body,preset){
    conditions.push(...(conditionsByPick.get(p)??[]));
    const total=conditions.length,matched=conditions.filter(c=>c.state==='matched').length;
    // Evidence for every enabled scope, also when the pick failed the gate (shown as "Veri yok" when absent).
-   return {...p,label:p.label||footPredictionLabel(p.market,p.predicted),history:evidenceByPick.get(p),conditionFit:{conditions,total,matched,score:total?Math.round(matched*10000/total)/100:0}};
+   return {...p,label:p.label||footPredictionLabel(p.market,p.predicted),history:evidenceByPick.get(p),...(isL(p)?{locked:true}:{}),conditionFit:{conditions,total,matched,score:total?Math.round(matched*10000/total)/100:0}};
   });
   const byKey=new Map(options.map(p=>[p.market+'/'+p.predicted,p]));
   const optionMap=new Map();
@@ -722,7 +730,7 @@ export function archiveSearch(S,body,preset){
  }).sort((a,b)=>b.fit.matched-a.fit.matched||(a.fit.distance??Infinity)-(b.fit.distance??Infinity)||a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
  const matches=[...new Map(rankedMatches.filter(f=>minScore===undefined||f.fit.score>=minScore).map(f=>[f.id,f])).values()];
  const settings={searchDate:analysisDate,filterName:preset?.name??(typeof body.filterName==='string'&&body.filterName.trim()&&body.filterName.length<=60?body.filterName:'Arşiv araması'),filter,historyFilter,minScore,rangeMode,supportPercent,ids:idsList,reference,...(excludeTypes.length?{excludeTypes}:{})};
- return {lookupNow:historicalDay?start:now,matches,listMatches:historicalDay?[]:matches.map(f=>archiveListMatch(f)),settings,filter,historyScopes:archiveHistoryScopes.filter(scope=>!!historyFilter?.scopes[scope]),analysisDate,historical:historicalDay,checked,missingTrust,upcomingExpired:upcoming.expired};
+ return {lookupNow:historicalDay?start:now,matches,listMatches:historicalDay?[]:lockAwareList(matches,excl),settings,filter,historyScopes:archiveHistoryScopes.filter(scope=>!!historyFilter?.scopes[scope]),analysisDate,historical:historicalDay,checked,missingTrust,upcomingExpired:upcoming.expired};
 }
 // action 'save-archive-coupon' (coupon built from a search's list matches)
 export function buildArchiveCoupon(search,requested,chosenPicks,groupName){
@@ -742,7 +750,7 @@ export function buildArchiveCoupon(search,requested,chosenPicks,groupName){
   const {home,away,date,url,league}=m,fixture={home,away,date,url,league};
   const {conditionFit,...pick}=p,selection={...pick,label:p.label||footPredictionLabel(p.market,p.predicted)};
   const archiveFit=conditionFit??m.fit;
-  return {key:manualCandidateKey({fixture,selection}),fixture,selection,score:archiveFit.score,archiveFit};
+  return {key:manualCandidateKey({fixture,selection}),fixture,selection,score:archiveFit.score,archiveFit,...(m.lockedTips?.length?{lockedTips:m.lockedTips}:{})};
  }));
  const filterName=groupName??payload.filterName;
  return {kind:'manual-analysis-coupon',date:payload.searchDate,archiveSearch:{filterName,searchDate:payload.searchDate,filter:payload.filter,historyFilter:payload.historyFilter,minScore:payload.minScore,rangeMode:payload.rangeMode,supportPercent:payload.supportPercent,ids:payload.ids,reference:payload.reference,...(payload.excludeTypes?.length?{excludeTypes:payload.excludeTypes}:{})},legs};
@@ -908,7 +916,7 @@ export function backtestDay(S,settings,filter,day,excludeTypes){
  if(!validateArchiveFilter(filter)&&!preset.historyFilter)return {won:0,n:0};
  const r=archiveSearch(S,{analysisDate:day},preset);let won=0,n=0;
  const need=settings.minScore??100;
- for(const m of r.matches){if(m.fit.score<need)continue;const p=(m.selections||[]).find(s=>s.outcome);if(!p)continue;n++;if(p.outcome.correct)won++;}
+ for(const m of r.matches){if(m.fit.score<need)continue;const p=(m.selections||[]).find(s=>s.outcome&&!s.locked);if(!p)continue;n++;if(p.outcome.correct)won++;}
  return {won,n};
 }
 
@@ -1012,4 +1020,17 @@ export function suggestionPackages(items,settings){
  const out=[];if(a)out.push(a);
  if(b&&(!a||b.changes.join('|')!==a.changes.join('|')))out.push(b);
  return out;
+}
+
+// Locked (filter-excluded) tips of a settled leg: would they have won?
+export function lockedOutcomes(leg,res){
+ if(!leg?.lockedTips?.length||!res||!Number.isInteger(res.home)||!Number.isInteger(res.away))return [];
+ return leg.lockedTips.map(t=>{let c=null;try{c=evaluateFootPick(t.market,t.predicted,res.home,res.away);}catch{}return {...t,label:t.label||typeLabel(t.market+'/'+t.predicted),correct:c};}).filter(t=>t.correct!==null);
+}
+export function lockedSummary(items){
+ const seen=new Set();let won=0,n=0;const by=new Map();
+ for(const i of items){if(i.status==='pending')continue;
+  for(const t of lockedOutcomes(i.leg,i.res)){const k=(i.coupon.id||'')+'|'+i.leg.fixture.url+'|'+t.market+'/'+t.predicted;if(seen.has(k))continue;seen.add(k);n++;if(t.correct)won++;
+   const b=by.get(t.label)||{label:t.label,won:0,n:0};b.n++;if(t.correct)b.won++;by.set(t.label,b);}}
+ return {won,n,types:[...by.values()].sort((a,b)=>b.n-a.n)};
 }
