@@ -204,6 +204,7 @@ nav.tabs button{transition:background .2s}
 .pkdiff{border:2px solid #c89b2c;background:light-dark(#fff8e6,#2b2410);border-radius:14px;padding:10px 12px;margin:10px 0}.pkdiff small{color:var(--mute)}.rule.chg{border:2px solid #c89b2c;background:light-dark(#fff8e6,#2b2410);border-radius:12px;position:relative}.chgtag{display:inline-block;font-size:.72rem;font-weight:700;color:light-dark(#7a5a00,#ffd77a);background:light-dark(#ffe9a8,#4a3a0c);border-radius:8px;padding:2px 8px;margin-bottom:4px;grid-column:1/-1}
 .pkb{display:inline-block;font-size:.72em;font-weight:900;letter-spacing:.06em;padding:3px 9px;border-radius:999px;vertical-align:middle;white-space:nowrap;line-height:1.3;box-shadow:0 1px 0 rgba(0,0,0,.15)}.pkb.sk{background:linear-gradient(135deg,#ff5a1f,#d61f1f);color:#fff}.pkb.dg{background:linear-gradient(135deg,#2f7bff,#1f4fd1);color:#fff}.pkb.on{background:linear-gradient(135deg,#ffcf3a,#f0a500);color:#2a1d00}.mainst{font-size:.95em}.oth{display:inline-block;margin:3px 6px 0 0;padding:1px 7px;border-radius:8px;border:1px solid var(--line);font-size:.72rem;color:var(--mute)}.oth.won{border-color:var(--won);color:var(--won)}.oth.lost{border-color:var(--lost);color:var(--lost)}.othl{display:block;margin-top:2px}.mrow.pending{border-left-color:var(--pend)}
 nav.tabs{gap:2px}nav.tabs button{min-width:0;font-size:11px;padding:6px 1px;line-height:1.15;text-align:center;overflow-wrap:anywhere}nav.tabs button svg{width:20px;height:20px}
+.btn.sm2{min-height:0;padding:4px 10px;font-size:.8rem}
 .pk{border:2px solid var(--acc-line);border-radius:16px;padding:12px 14px;margin:12px 0;background:var(--card)}.pk-s{border-color:#c89b2c}.pk-n{font-size:1.08rem}.pk h4{margin:10px 0 4px;font-size:.9rem}.pk-l{margin:4px 0;padding-left:20px}.pk-l li{margin:3px 0}.pk-e{display:flex;align-items:center;gap:14px;margin:6px 0}.pk-e div{display:flex;flex-direction:column}.pk-e .num{font-size:1.5rem}.pk-e span{font-size:.75rem;color:var(--mute)}.pk-e .ar{font-size:1.4rem;color:var(--mute)}
 .sg-h{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}.sugg .bt{font-weight:600;color:var(--ink)}
 table.cmp{width:100%;border-collapse:collapse;font-size:13px;min-width:540px}table.cmp th,table.cmp td{padding:7px 6px;border-top:1px solid var(--line);text-align:left;vertical-align:top}table.cmp th{font-size:12px;color:var(--mute)}table.cmp tr.inf td{background:var(--acc-soft)}
@@ -239,7 +240,7 @@ body[data-tab=coupons] .ticket .top small.rate{color:inherit;text-decoration:und
  <button data-tab="daily"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 15h3"/></svg>Günlük Takip</button>
 </nav>
 <main class="wrap" id="app"><div class="loading"><p>FootInsights arşivi yükleniyor…</p><div class="bar"><i id="pbar"></i></div><p class="micro" id="ptext"></p></div></main>
-<footer class="wrap"><span class="ver">v25</span>3 Aralık 2026 · Veri: <a href="https://footinsights.com/predictions/">FootInsights</a> tahminleri ve <a href="https://footinsights.com/data/">geçmiş CSV</a> (CC BY 4.0). Hesaplamalar TheTipsFootball f828546 kaynağındaki formüllerle yapılır. Eşleşme puanı kazanma olasılığı değildir.</footer>
+<footer class="wrap"><span class="ver">v26</span>3 Aralık 2026 · Veri: <a href="https://footinsights.com/predictions/">FootInsights</a> tahminleri ve <a href="https://footinsights.com/data/">geçmiş CSV</a> (CC BY 4.0). Hesaplamalar TheTipsFootball f828546 kaynağındaki formüllerle yapılır. Eşleşme puanı kazanma olasılığı değildir.</footer>
 <script>
 // Kupon paylaşım görseli: 1080 px genişlikte PNG, üç tasarım. Yalnız Canvas 2D; uygulamada ve testte aynı kod.
 // data: {app, title, dateLabel, savedLabel, status:'won'|'lost'|'pending', won, lost, pending, legs:[{home,away,league,time,label,trust,score,status,manual}]}
@@ -449,7 +450,7 @@ async function boot(){
  applyData(rows,fx,fxSource,histInfo);
  await store.init();
  if(!window.claude?.use)st.sampleOK=false;
- try{const recs=await store.list();const fx=recs.find(r=>r.kind==='fixtures'&&r.snap?.rows?.length);if(fx&&Date.parse(fx.snap.capturedAt)>Date.parse(st.snap.capturedAt||0))applyData(st.rows,fx.snap,'yüklendi',st.histInfo);st.presets=recs.filter(r=>r.kind==='preset').sort((a,b)=>b.createdAt.localeCompare(a.createdAt));st.coupons=recs.filter(r=>r.kind==='coupon').sort((a,b)=>b.createdAt.localeCompare(a.createdAt));st.daily=recs.filter(r=>r.kind==='daily').sort((a,b)=>b.day.localeCompare(a.day));st.dailyInput=recs.find(r=>r.kind==='dailyinput')||null;}catch(e){st.err='Kayıtlar okunamadı: '+e.message;}
+ try{const recs=await store.list();const fx=recs.find(r=>r.kind==='fixtures'&&r.snap?.rows?.length);if(fx&&Date.parse(fx.snap.capturedAt)>Date.parse(st.snap.capturedAt||0))applyData(st.rows,fx.snap,'yüklendi',st.histInfo);st.presets=recs.filter(r=>r.kind==='preset').sort((a,b)=>b.createdAt.localeCompare(a.createdAt));st.coupons=recs.filter(r=>r.kind==='coupon').sort((a,b)=>b.createdAt.localeCompare(a.createdAt));st.daily=recs.filter(r=>r.kind==='daily').sort((a,b)=>b.day.localeCompare(a.day));st.dailyInput=recs.find(r=>r.kind==='dailyinput')||null;st.dailyMeta=recs.find(r=>r.kind==='dailymeta')||{kind:'dailymeta',id:'daily-meta',imported:[]};}catch(e){st.err='Kayıtlar okunamadı: '+e.message;}
  st.storeReady=true;render();
  try{await importDaily();}catch{}
  try{await autoSettle();}catch(e){st.err='Kuponlar kendiliğinden güncellenemedi: '+(e?.message||e);render();}
@@ -463,11 +464,13 @@ async function autoSettle(){
 }
 async function importDaily(){
  if(!st.storeReady)return;let idx;try{const r=await fetch('./data/daily/index.json',{cache:'no-store'});if(!r.ok)return;idx=await r.json();}catch{return;}
- if(!Array.isArray(idx))return;const have=new Set(st.daily.map(d=>d.day));let n=0;
+ if(!Array.isArray(idx))return;const meta=st.dailyMeta||(st.dailyMeta={kind:'dailymeta',id:'daily-meta',imported:[]}),have=new Set([...st.daily.map(d=>d.day),...(meta.imported||[])]);let n=0,newDays=[];
  for(const e of idx){if(!e?.day||have.has(e.day))continue;let f;try{const r=await fetch(`./data/daily/${e.day}.json`,{cache:'no-store'});if(!r.ok)continue;f=await r.json();}catch{continue;}
   for(const rec of f.records||[]){const doc={kind:'daily',id:`dl-${f.day}-${rec.presetId}`,presetId:rec.presetId,name:rec.name,day:f.day,createdAt:f.createdAt,snapAt:f.snapAt,count:rec.count,legs:rec.legs||[],...(rec.note?{note:rec.note}:{}),result:{status:'pending'}};
    if(JSON.stringify(doc).length>240000){doc.legs=doc.legs.slice(0,120);}
-   try{await store.put(doc);st.daily.push(doc);n++;}catch{}}}
+   try{await store.put(doc);st.daily.push(doc);n++;}catch{}}
+  newDays.push(f.day);}
+ if(newDays.length){meta.imported=[...new Set([...(meta.imported||[]),...newDays])].sort();try{await store.put(meta);}catch{}}
  if(n){st.daily.sort((a,b)=>b.day.localeCompare(a.day));st.msg=`Günlük takipten ${n} yeni kayıt alındı.`;render();}
 }
 const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xedb88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
@@ -560,7 +563,7 @@ const visibleExamples=()=>{const ex=st.ex,r=E.filterExamplesAB(st.S,ex.rows,ex.a
 function currentFilter(){const rules=st.draft.rules.map(r=>({...r}));return rules.length||st.draft.bestOnly?{rules,...(st.draft.bestOnly?{bestOnly:true}:{})}:undefined;}
 function currentHistory(){const h={scopes:{}};for(const [k,v] of Object.entries(st.hist.scopes))if(v)h.scopes[k]={samples:Math.round(+v.samples),rate:+v.rate,wilson:+v.wilson};if(st.hist.minTrust!==undefined&&st.hist.minTrust!=='')h.minTrust=+st.hist.minTrust;return h.minTrust!==undefined||Object.keys(h.scopes).length?h:undefined;}
 function run(fn){st.err='';st.msg='';try{fn();}catch(e){st.err=e.message||String(e);}render();}
-const POP={anasave:'Ana filtreler kaydediliyor…',dsync:'Günlük takip verisi gönderiliyor…',dimport:'Günlük kayıtlar alınıyor…',autorun:'Filtrenin kuponları analiz ediliyor…',msearch:'Filtreler aranıyor…',savec:'Kupon kaydediliyor…',savep:'Filtre kaydediliyor…',pupd:'Filtre güncelleniyor…',pcopy:'Filtre kaydediliyor…',pksave:'Filtre kaydediliyor…',ansave:'Filtre kaydediliyor…',cpreset:'Filtre kaydediliyor…',pdelok:'Filtre siliniyor…',cdelok:'Kupon siliniyor…',cscore:'Skor kaydediliyor…',bk:'Yedek yükleniyor…',bkpaste:'Yedek yükleniyor…',csettle:'Sonuçlar kontrol ediliyor…',settle:'Sonuçlar kontrol ediliyor…',cstatus:'Durum kaydediliyor…'};
+const POP={ddelok:'Kayıtlar siliniyor…',anasave:'Ana filtreler kaydediliyor…',dsync:'Günlük takip verisi gönderiliyor…',dimport:'Günlük kayıtlar alınıyor…',autorun:'Filtrenin kuponları analiz ediliyor…',msearch:'Filtreler aranıyor…',savec:'Kupon kaydediliyor…',savep:'Filtre kaydediliyor…',pupd:'Filtre güncelleniyor…',pcopy:'Filtre kaydediliyor…',pksave:'Filtre kaydediliyor…',ansave:'Filtre kaydediliyor…',cpreset:'Filtre kaydediliyor…',pdelok:'Filtre siliniyor…',cdelok:'Kupon siliniyor…',cscore:'Skor kaydediliyor…',bk:'Yedek yükleniyor…',bkpaste:'Yedek yükleniyor…',csettle:'Sonuçlar kontrol ediliyor…',settle:'Sonuçlar kontrol ediliyor…',cstatus:'Durum kaydediliyor…'};
 let popT=0;
 function pop(state,text){let el=document.getElementById('popx');if(!el){el=document.createElement('div');el.id='popx';el.setAttribute('role','alertdialog');el.setAttribute('aria-live','assertive');document.body.appendChild(el);el.addEventListener('click',e=>{if(e.target===el||e.target.closest('[data-popclose]'))pop(null);});}
  clearTimeout(popT);if(!state){el.className='';el.innerHTML='';return;}
@@ -640,9 +643,11 @@ function viewDaily(){
  for(const d of docs)for(const l of d.legs||[]){const r=d.result?.matches?.[l.key];if(r&&(r.status==='won'||r.status==='lost')){n++;if(r.status==='won')w++;const k=l.selection.label,b=by.get(k)||{key:k,won:0,n:0};b.n++;if(r.status==='won')b.won++;by.set(k,b);
    if(Number.isInteger(r.home))for(const o of l.others||[]){let c=null;try{c=E.evaluateFootPick(o.market,o.predicted,r.home,r.away);}catch{}if(c===null)continue;const b2=ob.get(o.label)||{key:o.label,won:0,n:0};b2.n++;if(c)b2.won++;ob.set(o.label,b2);}}else pe++;}
  h+=`<div class="hsum"><div><b class="num">${docs.length}</b><span>gün</span></div><div><b class="num">${n}</b><span>sonuçlanan</span></div><div><b class="num" style="color:var(--won)">${w}</b><span>tuttu</span></div><div><b class="num">${pct(E.rate(w,n))}</b><span>1. tahmin</span></div></div>${pe?`<p class="micro">${pe} maç sonuç bekliyor.</p>`:''}
- <details class="box" data-d="dtypes"${od('dtypes',false)}><summary>Tahmin türlerine göre</summary><h3>1. tahminler</h3>${bars([...by.values()].map(b=>({...b,rate:E.rate(b.won,b.n)})).sort((a,b)=>b.n-a.n),k=>k)}${ob.size?`<h3>Diğer tahminler (yan bilgi)</h3>${bars([...ob.values()].map(b=>({...b,rate:E.rate(b.won,b.n)})).sort((a,b)=>b.n-a.n),k=>k)}`:''}</details></section>`;
+ <details class="box" data-d="dtypes"${od('dtypes',false)}><summary>Tahmin türlerine göre</summary><h3>1. tahminler</h3>${bars([...by.values()].map(b=>({...b,rate:E.rate(b.won,b.n)})).sort((a,b)=>b.n-a.n),k=>k)}${ob.size?`<h3>Diğer tahminler (yan bilgi)</h3>${bars([...ob.values()].map(b=>({...b,rate:E.rate(b.won,b.n)})).sort((a,b)=>b.n-a.n),k=>k)}`:''}</details>
+ ${st.dDel?.type==='filter'&&st.dDel.name===g?`<p class="notice err">“${esc(g)}” filtresinin ${docs.length} günlük kaydı (${docs.reduce((x,d)=>x+(d.legs?.length||0),0)} maç) kalıcı olarak silinsin mi? Geri alınamaz.${mains.some(p=>p.name===g)?' Bu filtre hâlâ ana filtre; yarın sabah yeniden kayıt oluşur.':''} <button class="btn dng" data-act="ddelok">Evet, sil</button> <button class="btn" data-act="ddelno">Vazgeç</button></p>`:`<div class="row" style="margin-top:10px"><button class="btn dng" data-act="ddelf" data-v="${esc(g)}">Bu filtrenin günlük kayıtlarını sil</button></div>`}</section>`;
  h+=`<section class="card"><h3>Günler</h3>${docs.map(d=>{const legs=d.legs||[];let dw=0,dn=0,dp=0;for(const l of legs){const r=d.result?.matches?.[l.key];if(r?.status==='won'){dw++;dn++;}else if(r?.status==='lost')dn++;else dp++;}
   return `<details class="box" data-d="dday-${esc(d.id)}"${od('dday-'+d.id,false)}><summary>${esc(dayName(d.day))} · ${legs.length} maç${dn?` · ${dw}/${dn} tuttu`:''}${dp&&legs.length?` · ${dp} bekliyor`:''}${d.note?' · '+esc(d.note):''}</summary>
+  ${st.dDel?.type==='day'&&st.dDel.id===d.id?`<p class="notice err">${esc(dayName(d.day))} kaydı (${legs.length} maç) kalıcı olarak silinsin mi? Geri alınamaz. <button class="btn dng" data-act="ddelok">Evet, sil</button> <button class="btn" data-act="ddelno">Vazgeç</button></p>`:`<div class="row" style="margin:6px 0"><button class="btn dng sm2" data-act="ddeld" data-v="${esc(d.id)}">Bu günü sil</button></div>`}
   ${legs.length?`<div class="mlist">${[...legs].sort((a,b)=>a.fixture.date.localeCompare(b.fixture.date)).map(l=>{const r=d.result?.matches?.[l.key],stt=r?.status==='won'?'won':r?.status==='lost'?'lost':'pending';
    const oth=(l.others||[]).map(o=>{let c=null;if(r&&Number.isInteger(r.home)){try{c=E.evaluateFootPick(o.market,o.predicted,r.home,r.away);}catch{}}return `<span class="oth ${c===true?'won':c===false?'lost':''}">${o.locked?'🔒 ':''}${esc(o.label)}${o.trust!==null&&o.trust!==undefined?' · T'+o.trust:''}${c===null?'':c?' · tutardı':' · tutmazdı'}</span>`;}).join('');
    return `<div class="mrow ${stt}"><span class="md">${esc(fmt(l.fixture.date,{hour:'2-digit',minute:'2-digit'}))}</span><span class="mm"><b>${esc(l.fixture.home)} – ${esc(l.fixture.away)}</b><small>1. tahmin: ${esc(l.selection.label)}${l.selection.trust!==null&&l.selection.trust!==undefined?' · Trust '+l.selection.trust:''} · puan ${nf(l.score)}${l.full?' · tam eşleşme':''} · ${esc(l.fixture.league||'')}</small>${oth?`<small class="othl">${oth}</small>`:''}</span><span class="ms"><b>${esc(r?.score||'–')}</b><em>${stt==='won'?'Tuttu':stt==='lost'?'Tutmadı':'Bekliyor'}</em></span></div>`;}).join('')}</div>`:`<p class="micro">${esc(d.note||'Kayıt yok.')}</p>`}</details>`;}).join('')}</section>`;
@@ -903,7 +908,7 @@ function couponSheet(){
  return h+`</div></div>`;
 }
 
-const VERSION='v25',VERSION_DATE='3 Aralık 2026';
+const VERSION='v26',VERSION_DATE='3 Aralık 2026';
 const icons={filter:'<path d="M4 5h16l-6 7v6l-4 2v-8z"/>',presets:'<path d="M6 3h12v18l-6-4-6 4z"/>',analysis:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',coupons:'<path d="M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4z"/><path d="M9 7v10" stroke-dasharray="2 2"/>',daily:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 15h3"/>'};
 function banner(){
  const t=st.tab,cnt=k=>st.coupons.filter(c=>(c.result?.status||'pending')===k).length;
@@ -1128,7 +1133,7 @@ document.addEventListener('click',e=>{
   psel(){selectPreset(t.dataset.id);},
   psearch(){const p=st.presets.find(x=>x.id===st.pSel);st.res.preset=newRes(E.archiveSearch(st.S,{analysisDate:st.pDate||st.search.date},p),p);setTimeout(()=>document.getElementById('res-preset')?.scrollIntoView({behavior:'smooth'}),30);},
   pdel(){st.pConfirm=true;},pdelno(){st.pConfirm=false;},
-  cf(){st.cFilter=t.dataset.v;openD.cgroups=false;},dfsel(){st.dFilter=t.dataset.v;openD.dgroups=false;},
+  cf(){st.cFilter=t.dataset.v;openD.cgroups=false;},dfsel(){st.dFilter=t.dataset.v;openD.dgroups=false;st.dDel=null;},ddelf(){st.dDel={type:'filter',name:t.dataset.v};},ddeld(){st.dDel={type:'day',id:t.dataset.v};},ddelno(){st.dDel=null;},
   cedit(){st.cEdit=t.dataset.k||null;},
   copen(){st.cEdit=null;st.cOpen=t.dataset.id;st.cConfirm=false;st.cPresetName=null;st.err='';st.msg='';},
   sharex(){st.sharePreview=null;},
@@ -1167,6 +1172,7 @@ document.addEventListener('click',e=>{
   async bkcopy(){await navigator.clipboard.writeText(backupJSON());st.msg='Yedek panoya kopyalandı. Diğer uygulamada “Yedekleme” bölümüne yapıştır.';},
   async bkpaste(){await importBackup(st.bkText||'');},
   ansrc(){st.an.src=t.dataset.v;st.an.group=null;},
+  async ddelok(){const x=st.dDel;if(!x)return;const list=x.type==='filter'?dailyDocs(x.name):st.daily.filter(d=>d.id===x.id);const meta=st.dailyMeta||(st.dailyMeta={kind:'dailymeta',id:'daily-meta',imported:[]});meta.imported=[...new Set([...(meta.imported||[]),...st.daily.map(d=>d.day)])].sort();await store.put(meta);let n=0;for(const d of list){await store.del(d.id);n++;}const ids=new Set(list.map(d=>d.id));st.daily=st.daily.filter(d=>!ids.has(d.id));st.dDel=null;st.msg=x.type==='filter'?`“${x.name}” filtresinin ${n} günlük kaydı silindi.`:'Günlük kayıt silindi.';},
   async dsync(){const ok=await syncDailyInput(true);st.msg=ok?'Ana filtreler ve son fikstür göreve gönderildi.':'Gönderilecek ana filtre yok.';},async dimport(){const b=st.daily.length;await importDaily();st.msg=st.daily.length>b?`${st.daily.length-b} yeni günlük kayıt alındı.`:'Yeni günlük kayıt yok.';},
   async anmore(){st.an.more[t.dataset.k]=true;},async anbt(){await runBacktest(+t.dataset.i);},async pkbt(){await runPkBacktest(+t.dataset.i);},async pksave(){await savePackage(+t.dataset.i);},async ansave(){await saveSuggestion(+t.dataset.i);},async anai(){await askClaude();},
   async cdelok(){await store.del(st.cOpen);st.coupons=st.coupons.filter(c=>c.id!==st.cOpen);st.cOpen=null;st.msg='Kupon silindi.';},
