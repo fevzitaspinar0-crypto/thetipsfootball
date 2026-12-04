@@ -1031,7 +1031,44 @@ export function suggestionPackages(items,settings){
  const b=make(0.6,'Sıkı','Daha az ama daha seçici tahmin; tutan bazı maçları da kaybedebilirsin.');
  const out=[];if(a)out.push(a);
  if(b&&(!a||b.changes.join('|')!==a.changes.join('|')))out.push(b);
+ const u=ultra();if(u&&!out.some(x=>x.changes.join('|')===u.changes.join('|')))out.push(u);
  return out;
+ // Ultra: beam search over all candidate combinations for 100% (no lost left), keeping most won
+ function ultra(){
+  const N=settled.length,W=Math.ceil(N/32),lostIdx=settled.map((i,j)=>i.status!=='won'?j:-1).filter(j=>j>=0);
+  if(!lostIdx.length||base.won<2)return null;
+  const st0=clone({rules:[...rules0],minTrust:baseTrust,types:[...baseTypes],minScore:baseMin,scopes:{...scopes0}});
+  const wonMask=new Uint32Array(W);settled.forEach((i,j)=>{if(i.status==='won')wonMask[j>>5]|=1<<(j&31);});
+  const pc=x=>{x-=(x>>>1)&0x55555555;x=(x&0x33333333)+((x>>>2)&0x33333333);return (((x+(x>>>4))&0x0F0F0F0F)*0x01010101)>>>24;};
+  const cnt=m=>{let n=0,w=0;for(let k=0;k<W;k++){n+=pc(m[k]);w+=pc(m[k]&wonMask[k]);}return {n,won:w};};
+  const C=[];const seen=new Map();
+  for(const c of cands){const nx=clone(st0);c.apply(nx);const m=new Uint32Array(W);settled.forEach((i,j)=>{if(keep(nx,i))m[j>>5]|=1<<(j&31);});
+   const k=cnt(m);if(k.won<2||k.n-k.won>=lostIdx.length)continue;
+   const key=m.join(',');const prev=seen.get(key);if(prev!==undefined)continue;seen.set(key,C.length);C.push({c,m,k});}
+  if(!C.length)return null;
+  const better=(a,b)=>{const la=a.k.n-a.k.won,lb=b.k.n-b.k.won;return la!==lb?la<lb:a.k.won!==b.k.won?a.k.won>b.k.won:a.ids.length<b.ids.length;};
+  const full=new Uint32Array(W).fill(0xFFFFFFFF);
+  let beam=[{m:full,k:cnt(full),ids:[],slots:new Set()}],best=null;
+  for(let depth=0;depth<5;depth++){
+   const nextMap=new Map();
+   for(const s of beam)for(let ci=0;ci<C.length;ci++){const x=C[ci];if(s.slots.has(x.c.slot))continue;
+    const m=new Uint32Array(W);for(let k=0;k<W;k++)m[k]=s.m[k]&x.m[k];const k=cnt(m);
+    if(k.won<2||k.n-k.won>=s.k.n-s.k.won)continue;
+    const key=m.join(',');const o=nextMap.get(key);const cand={m,k,ids:[...s.ids,ci],slots:new Set([...s.slots,x.c.slot])};
+    if(!o||cand.ids.length<o.ids.length)nextMap.set(key,cand);}
+   if(!nextMap.size)break;
+   const lvl=[...nextMap.values()].sort((a,b)=>better(a,b)?-1:better(b,a)?1:0);
+   for(const s of lvl.slice(0,3))if(!best||better(s,best))best=s;
+   beam=lvl.filter(s=>s.k.n>s.k.won).slice(0,250);if(!beam.length)break;
+  }
+  if(!best)return null;
+  const stF=clone(st0);for(const ci of best.ids)C[ci].c.apply(stF);
+  const cur=count(settled.filter(i=>keep(stF,i))),texts=best.ids.map(ci=>C[ci].c.text);
+  const perfect=cur.won===cur.n,removedLost=(base.n-base.won)-(cur.n-cur.won),removedWon=base.won-cur.won;
+  const newFilter={...filter,rules:stF.rules};
+  return {name:'Ultra',ultra:true,perfect,desc:perfect?'Kuponlarında tutmayan hiçbir tahmin kalmaz (100/100); bunu tutanlardan en az kayıpla yapan birleşim seçildi.':`%100’e ulaşan bir birleşim bulunamadı; en yakını: ${cur.n-cur.won} tutmayan kalıyor.`,changes:texts,before:base,after:cur,wBefore:wl(base.won,base.n),wAfter:wl(cur.won,cur.n),removedLost,removedWon,weak:base.n<20||cur.n<10||removedLost<2,
+   filter:validateArchiveFilter(newFilter)?newFilter:filter,minTrust:stF.minTrust,excludeTypes:stF.types,minScore:stF.minScore,historyScopes:stF.scopes,trustChanged:stF.minTrust!==baseTrust,typesChanged:stF.types.length!==baseTypes.length};
+ }
 }
 
 // Locked (filter-excluded) tips of a settled leg: would they have won?
