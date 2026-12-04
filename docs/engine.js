@@ -1073,20 +1073,20 @@ export function manualToArchive(analysis){
 const pctS=(w,n)=>n?Math.round(w/n*100):0;
 const fitBucket=s=>!Number.isFinite(s)?null:s>=100?'100':s>=90?'90–99':s>=75?'75–89':'75 altı';
 const trustBucket=t=>!Number.isInteger(t)?null:t>=9?'9–10':t<=5?'0–5':String(t);
-export function filterProfile(S,coupons,inherited=[],source){
+export function filterProfile(S,coupons,inherited=[],source,sourceText){
  const own=analysisLegs(S,coupons).filter(i=>i.status!=='pending'),inh=inherited.filter(i=>i.status!=='pending'),items=[...inh,...own];
  const n=items.length,won=items.filter(i=>i.status==='won').length;
  const grp=(fn)=>{const m=new Map();for(const i of items){const k=fn(i);if(k===null||k===undefined)continue;const b=m.get(k)||{key:k,won:0,n:0};b.n++;if(i.status==='won')b.won++;m.set(k,b);}return m;};
  const byType=grp(i=>i.type),byFit=grp(i=>fitBucket(i.score)),byTrust=grp(i=>trustBucket(i.trust));
  // tips per match inside one coupon
- const perMatch=new Map();for(const i of items){const k=(i.coupon.id||'')+'|'+i.leg.fixture.url;(perMatch.get(k)||perMatch.set(k,[]).get(k)).push(i);}
+const perMatch=new Map();for(const i of items){if(i.daily)continue;const k=(i.coupon.id||'')+'|'+i.leg.fixture.url;(perMatch.get(k)||perMatch.set(k,[]).get(k)).push(i);}
  const one={won:0,n:0},two={won:0,n:0,allWon:0,matches:0};
  for(const arr of perMatch.values()){const t=arr.length===1?one:two;for(const i of arr){t.n++;if(i.status==='won')t.won++;}if(arr.length>1){two.matches++;if(arr.every(i=>i.status==='won'))two.allWon++;}}
  // finished matches (unique) and their scores
  const fx=new Map();for(const i of items){const r=i.res;if(r&&Number.isInteger(r.home)&&Number.isInteger(r.away))fx.set(i.leg.fixture.url,{home:r.home,away:r.away});}
  const scores=[...fx.values()],m=scores.length,tg=scores.map(s=>s.home+s.away);
  const goals={matches:m,avg:m?r2(tg.reduce((a,b)=>a+b,0)/m):0,over15:tg.filter(g=>g>=2).length,over25:tg.filter(g=>g>=3).length,btts:scores.filter(s=>s.home>0&&s.away>0).length,home:scores.filter(s=>s.home>s.away).length,draw:scores.filter(s=>s.home===s.away).length,away:scores.filter(s=>s.home<s.away).length};
- return {n,won,rate:pctS(won,n),byType,byFit,byTrust,one,two,scores,goals,weak:n<20,enough:n>=10,own:{n:own.length,won:own.filter(i=>i.status==='won').length},inh:{n:inh.length,won:inh.filter(i=>i.status==='won').length},source};
+ return {n,won,rate:pctS(won,n),byType,byFit,byTrust,one,two,scores,goals,weak:n<20,enough:n>=10,own:{n:own.length,won:own.filter(i=>i.status==='won').length},inh:{n:inh.length,won:inh.filter(i=>i.status==='won').length},source,sourceText};
 }
 function smooth(w,n,base,k=3){return (w+base*k)/(n+k);}
 export function tipEstimate(P,pick,fit,A){
@@ -1103,7 +1103,8 @@ export function tipEstimate(P,pick,fit,A){
 export function profileSummary(P,A){
  const types=[...P.byType.values()].filter(b=>b.n>=2).sort((a,b)=>b.won/b.n-a.won/a.n||b.n-a.n);
  const lines=[`Karne: ${P.n} sonuçlanmış tahmin, ${P.won} tuttu (%${P.rate}).`];
- if(P.source)lines.push(`Kaynak: ana filtre “${P.source}” kuponlarından bu filtrenin koşullarına uyan ${P.inh.n} tahmin devralındı (${P.inh.won} tuttu) + bu filtrenin kendi ${P.own.n} tahmini (${P.own.won} tuttu).`);
+ if(P.sourceText)lines.push(`Kaynak: ${P.sourceText} ${P.inh.n} tahmin (${P.inh.won} tuttu)${P.own.n?` + kuponlarından ${P.own.n} tahmin (${P.own.won} tuttu)`:''}.`);
+ else if(P.source)lines.push(`Kaynak: ana filtre “${P.source}” kuponlarından bu filtrenin koşullarına uyan ${P.inh.n} tahmin devralındı (${P.inh.won} tuttu) + bu filtrenin kendi ${P.own.n} tahmini (${P.own.won} tuttu).`);
  if(types.length)lines.push('Türler: '+types.slice(0,4).map(b=>`${typeLabel(b.key)} ${b.won}/${b.n}`).join(' · ')+'.');
  const fits=['100','90–99','75–89','75 altı'].map(k=>P.byFit.get(k)).filter(Boolean);if(fits.length)lines.push('Eşleşme puanı: '+fits.map(b=>`${b.key}: ${b.won}/${b.n}`).join(' · ')+'.');
  const tr=['9–10','8','7','6','0–5'].map(k=>P.byTrust.get(k)).filter(Boolean);if(tr.length)lines.push('Trust: '+tr.map(b=>`${b.key}: ${b.won}/${b.n}`).join(' · ')+'.');
@@ -1116,13 +1117,14 @@ export function profileSummary(P,A){
  return lines;
 }
 // result: archiveSearch result; returns picks per match id with reasons
-export function autoPick(P,result,count,A){
+export function autoPick(P,result,count,A,firstOnly){
  const listed=new Map(result.listMatches.map(m=>[m.id,m]));
  const k=p=>p.market+'/'+p.predicted;
  const twoOK=P.two.n>=3&&pctS(P.two.won,P.two.n)>=pctS(P.one.won,P.one.n)-2;
  const cands=[];
  for(const m of result.matches){if(!listed.has(m.id))continue;
-  const opts=(m.couponPicks??m.selections).filter(p=>!p.locked&&listed.get(m.id).couponPicks?.some(q=>k(q)===k(p))||(!p.locked&&!listed.get(m.id).couponPicks&&k(p)===k(listed.get(m.id).firstPick)));
+  const fp=listed.get(m.id).firstPick;
+  const opts=firstOnly?(fp?[(m.couponPicks??m.selections).find(p=>k(p)===k(fp))||fp]:[]):(m.couponPicks??m.selections).filter(p=>!p.locked&&listed.get(m.id).couponPicks?.some(q=>k(q)===k(p))||(!p.locked&&!listed.get(m.id).couponPicks&&k(p)===k(listed.get(m.id).firstPick)));
   const est=opts.map(p=>({pick:p,key:k(p),fit:p.conditionFit?.score??m.fit.score,...tipEstimate(P,p,p.conditionFit?.score??m.fit.score,A)})).sort((a,b)=>b.p-a.p||b.fit-a.fit||(b.pick.trust??-1)-(a.pick.trust??-1));
   if(est.length)cands.push({m,est});}
  cands.sort((a,b)=>b.est[0].p-a.est[0].p||b.m.fit.score-a.m.fit.score);
@@ -1147,4 +1149,32 @@ export function archiveProfile(records,days,need=100){
  // like "Geçmişte dene": type success over matches at/above the filter's minimum score (default only full matches)
  const main=records.filter(r=>r.fit>=need);
  return {days,need,n:main.length,won:main.filter(r=>r.won).length,matches:new Set(main.map(r=>r.id)).size,byType:by(main,r=>r.type),byFit:by(records,r=>fitBucket(r.fit))};
+}
+
+// ---- Günlük takip (daily records of "ana filtre" searches) ----
+export function dailyRecord(S,preset,day){
+ preset={...preset,historyFilter:preset.historyFilter||undefined,minScore:preset.minScore??undefined,excludeTypes:preset.excludeTypes||[],ids:preset.ids||[],reference:preset.reference||{}};
+ let r;try{r=archiveSearch(S,{analysisDate:day},preset);}catch(e){return {presetId:preset.id,name:preset.name,day,count:0,legs:[],note:'Arama yapılamadı: '+e.message};}
+ const k=p=>p.market+'/'+p.predicted,list=new Map(r.listMatches.map(m=>[m.id,m]));
+ const legs=[];
+ for(const m of r.matches){const lm=list.get(m.id);if(!lm?.firstPick)continue;
+  const fixture={home:m.home,away:m.away,date:m.date,url:m.url,league:m.league},fp=lm.firstPick,all=m.couponPicks??m.selections??[];
+  const full=all.find(p=>k(p)===k(fp))||fp;
+  const selection={market:fp.market,predicted:fp.predicted,label:fp.label||footPredictionLabel(fp.market,fp.predicted),trust:Number.isInteger(full.trust)?full.trust:null};
+  const others=all.filter(p=>k(p)!==k(fp)).map(p=>({market:p.market,predicted:p.predicted,label:p.label||footPredictionLabel(p.market,p.predicted),trust:Number.isInteger(p.trust)?p.trust:null,fit:p.conditionFit?.score??null,...(p.locked?{locked:true}:{})}));
+  legs.push({key:manualCandidateKey({fixture,selection}),fixture,selection,score:full.conditionFit?.score??m.fit.score,full:m.fit.matched===m.fit.total,others});}
+ return {presetId:preset.id,name:preset.name,day,count:legs.length,legs,...(legs.length?{}:{note:r.upcomingExpired?'Fikstür verisi yoktu veya eskiydi.':'Bu filtreye uyan yaklaşan maç yoktu.'})};
+}
+export function dailyItems(S,docs,mode){
+ const out=[];
+ for(const d of docs){const created=Date.parse(d.createdAt);
+  for(const leg of d.legs||[]){const res=d.result?.matches?.[leg.key],status=res&&(res.status==='won'||res.status==='lost')?res.status:'pending';
+   const start=Date.parse(leg.fixture.date),cutoff=Math.min(Number.isFinite(created)?created:start,start);
+   let values={};try{values=S.archive.valuesFor(leg.fixture,Number.isFinite(cutoff)?cutoff:Date.now(),leg.fixture.url)||{};}catch{}
+   const base={coupon:{id:d.id},key:leg.key,res,values,daily:true,settings:{}};
+   out.push({...base,leg,status,trust:leg.selection.trust??null,type:leg.selection.market+'/'+leg.selection.predicted,label:leg.selection.label,score:leg.score??null,first:true});
+   if(mode==='all'&&status!=='pending'&&Number.isInteger(res.home)&&Number.isInteger(res.away))for(const o of leg.others||[]){let c=null;try{c=evaluateFootPick(o.market,o.predicted,res.home,res.away);}catch{}if(c===null)continue;
+    out.push({...base,leg:{...leg,selection:o},status:c?'won':'lost',trust:o.trust??null,type:o.market+'/'+o.predicted,label:o.label,score:o.fit??leg.score??null,first:false});}
+  }}
+ return out;
 }
