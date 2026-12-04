@@ -201,6 +201,8 @@ details.legx{border-top:1px solid var(--line);padding:6px 0}details.legx summary
 .aitext{white-space:pre-wrap;font-size:15px;line-height:1.55;margin:10px 0;padding:0}.aitext:not(:empty){background:var(--acc-soft);border-radius:12px;padding:12px}
 @media(max-width:420px){nav.tabs button{font-size:11px}}
 .daypop .chips{gap:5px}.daypop .chip{min-height:36px;padding:5px 10px}.daypop .dayhead{margin:10px 0 4px;font-size:16px}
+.leg-d>.hbtn{font-size:14px;margin-right:12px}
+.tag.big{font-size:15px;padding:3px 10px}.tag.big b{font-weight:800}.tag.big em{font-weight:800;font-style:italic}
 .ver{display:inline-block;font-weight:700;border:1px solid var(--line2);border-radius:999px;padding:1px 8px;margin-right:6px}
 </style>
 </head>
@@ -220,7 +222,7 @@ details.legx{border-top:1px solid var(--line);padding:6px 0}details.legx summary
  <button data-tab="analysis"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Kupon Analizi</button>
 </nav>
 <main class="wrap" id="app"><div class="loading"><p>FootInsights arşivi yükleniyor…</p><div class="bar"><i id="pbar"></i></div><p class="micro" id="ptext"></p></div></main>
-<footer class="wrap"><span class="ver">v11</span>3 Aralık 2026 · Veri: <a href="https://footinsights.com/predictions/">FootInsights</a> tahminleri ve <a href="https://footinsights.com/data/">geçmiş CSV</a> (CC BY 4.0). Hesaplamalar TheTipsFootball f828546 kaynağındaki formüllerle yapılır. Eşleşme puanı kazanma olasılığı değildir.</footer>
+<footer class="wrap"><span class="ver">v12</span>3 Aralık 2026 · Veri: <a href="https://footinsights.com/predictions/">FootInsights</a> tahminleri ve <a href="https://footinsights.com/data/">geçmiş CSV</a> (CC BY 4.0). Hesaplamalar TheTipsFootball f828546 kaynağındaki formüllerle yapılır. Eşleşme puanı kazanma olasılığı değildir.</footer>
 <script type="module">
 import * as E from './engine.js';
 {
@@ -589,10 +591,10 @@ function couponSheet(){
  if(st.msg)h+=`<p class="notice ok" role="status">${esc(st.msg)}</p>`;if(st.err)h+=`<p class="notice err" role="alert">${esc(st.err)}</p>`;
  h+=s.legs.map((l,i)=>{const k=E.manualCandidateKey(l),r=c.result?.matches?.[k],started=Date.parse(l.fixture.date)<=now;
   return `<section class="leg-d"><p class="micro" style="margin:0">SEÇİM ${i+1} · ${esc(l.fixture.league||'Lig bilgisi yok')} · ${esc(when(l.fixture.date))}</p><h3>${esc(l.fixture.home)} – ${esc(l.fixture.away)}</h3>
-  <div><span class="pl" style="font-weight:700">${esc(l.selection.label)}</span>${trustTag(l.selection.trust)} <span class="tag">Eşleşme ${nf(l.score)}/100</span> ${r?`<span class="tag ${r.status}">${esc(r.score)} · ${r.status==='won'?'Tuttu':'Tutmadı'}${r.manual?' · elle':''}</span>`:'<span class="tag pending">Sonuç bekleniyor</span>'}</div>
-  ${l.archiveFit?`<details data-d="lf-${i}"${od('lf-'+i,i===0)}><summary class="micro" style="cursor:pointer">Koşul ayrıntıları · ${l.archiveFit.matched}/${l.archiveFit.total} · ${nf(l.archiveFit.score)}/100</summary>${condList(l.archiveFit.conditions)}</details>`:'<p class="micro">Bu eski kayıtta koşul detayı yok.</p>'}
+  <div><span class="pl" style="font-weight:700">${esc(l.selection.label)}</span>${trustTag(l.selection.trust)} <span class="tag">Eşleşme ${nf(l.score)}/100</span> ${r?`<span class="tag big ${r.status}"><b>${esc(r.score)}</b> · <em>${r.status==='won'?'Tuttu':'Tutmadı'}</em>${r.manual?' · elle':''}</span>`:'<span class="tag pending">Sonuç bekleniyor</span>'}</div>
+  ${l.archiveFit?`<details data-d="lf-${esc(c.id)}-${i}"${od('lf-'+c.id+'-'+i,false)}><summary class="micro" style="cursor:pointer">Koşul ayrıntıları · ${l.archiveFit.matched}/${l.archiveFit.total} · ${nf(l.archiveFit.score)}/100</summary>${condList(l.archiveFit.conditions)}</details>`:'<p class="micro">Bu eski kayıtta koşul detayı yok.</p>'}
   <div class="hist" style="margin-top:6px"><span>Geçmiş maçlar:</span>${E.archiveHistoryScopes.map(k=>`<button class="hbtn" data-act="chist" data-i="${i}" data-scope="${k}">${esc(scopeShort[k])} <i>›</i></button>`).join('')}</div>
-  ${started?`<div class="score-in" style="margin-top:8px"><input type="number" inputmode="numeric" min="0" max="99" aria-label="Ev sahibi skoru" data-sc="h" data-k="${esc(k)}" value="${r?.home??''}"><span>–</span><input type="number" inputmode="numeric" min="0" max="99" aria-label="Deplasman skoru" data-sc="a" data-k="${esc(k)}" value="${r?.away??''}"><button class="btn" data-act="cscore" data-k="${esc(k)}">Skoru kaydet</button></div>`:'<p class="micro">Maç başlamadan skor girilemez.</p>'}
+  ${started?(st.cEdit===k?`<div class="score-in" style="margin-top:8px"><input type="number" inputmode="numeric" min="0" max="99" aria-label="Ev sahibi skoru" data-sc="h" data-k="${esc(k)}" value="${r?.home??''}"><span>–</span><input type="number" inputmode="numeric" min="0" max="99" aria-label="Deplasman skoru" data-sc="a" data-k="${esc(k)}" value="${r?.away??''}"><button class="btn pri" data-act="cscore" data-k="${esc(k)}">Kaydet</button></div><button class="hbtn" data-act="cedit" data-k="">Vazgeç</button>`:`<button class="hbtn" data-act="cedit" data-k="${esc(k)}">Elle skor gir <i>›</i></button>`):''}
   <a class="micro" href="${esc(l.fixture.url)}" target="_blank" rel="noreferrer">FootInsights maç sayfası ↗</a></section>`;}).join('');
  if(a)h+=`<details class="box" data-d="cset"${od('cset',false)}><summary>Kuponun oluşturulduğu filtreler</summary><div class="micro" style="padding-bottom:10px">${(a.filter?.rules||[]).map(r=>`<p>${esc(ruleText(r))}</p>`).join('')}${a.filter?.bestOnly?'<p>Sadece Best Tip</p>':''}${Object.entries(a.historyFilter?.scopes||{}).map(([k,v])=>`<p>${esc(E.archiveHistoryLabels[k])}: en az ${v.samples} kayıt · %${nf(v.rate)} · Wilson %${nf(v.wilson)}</p>`).join('')}${a.historyFilter?.minTrust!==undefined?`<p>En düşük Trust ${a.historyFilter.minTrust}/10</p>`:''}<p>${a.minScore!==undefined?'En düşük eşleşme '+nf(a.minScore):'Eşleşme sınırı yok'} · görülme oranı %${a.supportPercent??75}${a.rangeMode?' · aralık modu':''}</p><p>Bu değerler kupon oluşturulurken saklandı; filtreyi sonradan değiştirmen bunları değiştirmez.</p></div></details>
   ${st.cPresetName!==null?`<div class="grid" style="align-items:end"><label class="f">Yeni filtre adı<input type="text" maxlength="60" value="${esc(st.cPresetName)}" data-ch="cpname"></label><button class="btn y" data-act="cpreset">Filtreyi kaydet</button></div>`:'<button class="btn" data-act="cpresetopen">Bu kuponun koşullarıyla filtre oluştur</button>'}`;
@@ -600,7 +602,7 @@ function couponSheet(){
  return h+`</div></div>`;
 }
 
-const VERSION='v11',VERSION_DATE='3 Aralık 2026';
+const VERSION='v12',VERSION_DATE='3 Aralık 2026';
 const icons={filter:'<path d="M4 5h16l-6 7v6l-4 2v-8z"/>',presets:'<path d="M6 3h12v18l-6-4-6 4z"/>',analysis:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',coupons:'<path d="M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4z"/><path d="M9 7v10" stroke-dasharray="2 2"/>'};
 function banner(){
  const t=st.tab,cnt=k=>st.coupons.filter(c=>(c.result?.status||'pending')===k).length;
@@ -735,7 +737,8 @@ document.addEventListener('click',e=>{
   psearch(){const p=st.presets.find(x=>x.id===st.pSel);st.res.preset=newRes(E.archiveSearch(st.S,{analysisDate:st.pDate||st.search.date},p),p);setTimeout(()=>document.getElementById('res-preset')?.scrollIntoView({behavior:'smooth'}),30);},
   pdel(){st.pConfirm=true;},pdelno(){st.pConfirm=false;},
   cf(){st.cFilter=t.dataset.v;},
-  copen(){st.cOpen=t.dataset.id;st.cConfirm=false;st.cPresetName=null;st.err='';st.msg='';},
+  cedit(){st.cEdit=t.dataset.k||null;},
+  copen(){st.cEdit=null;st.cOpen=t.dataset.id;st.cConfirm=false;st.cPresetName=null;st.err='';st.msg='';},
   cclose(){st.cOpen=null;st.err='';st.msg='';},'cclose-bg'(){st.cOpen=null;st.err='';st.msg='';},
   hist(){const R=st.res[ctx],m=R.result.matches.find(x=>x.id===t.dataset.id),p=(m.couponPicks??m.selections).find(x=>pickKey(x)===t.dataset.k);openHist({home:m.home,away:m.away,date:m.date,league:m.league},p,t.dataset.scope,R.result.lookupNow);},
   chist(){const c=st.coupons.find(x=>x.id===st.cOpen),l=c.snapshot.legs[+t.dataset.i];openHist(l.fixture,l.selection,t.dataset.scope,Date.now(),'Maç başlamadan önce sonuçlanmış kayıtlar; uygulamadaki güncel veriyle hesaplanır, kuponu kaydettiğin anki listeden biraz farklı olabilir.');},
@@ -752,7 +755,7 @@ document.addEventListener('click',e=>{
   async settleall(){let n=0;for(const c of st.coupons){const s=E.settleCoupon(st.S,c.snapshot,c.result||{status:'pending'},Date.now(),st.pageScores);if(JSON.stringify(s.result.matches)!==JSON.stringify(c.result?.matches||{})||s.result.status!==c.result?.status){c.result=s.result;await store.put(c);n++;}}st.msg=n?`${n} kupon güncellendi.`:'Yeni sonuç bulunamadı. Arşiv, anlık görüntü tarihine kadar olan maçları içerir.';},
   async csettle(){const c=st.coupons.find(x=>x.id===st.cOpen),s=E.settleCoupon(st.S,c.snapshot,c.result||{status:'pending'},Date.now(),st.pageScores);c.result=s.result;await store.put(c);st.msg=`${s.updated} tahmin sonuçlandı${s.missing?`, ${s.missing} tahminin skoru arşivde yok`:''}.`;},
   async cscore(){const c=st.coupons.find(x=>x.id===st.cOpen),k=t.dataset.k,ins=[...document.querySelectorAll('[data-sc]')].filter(i=>i.dataset.k===k),hv=ins.find(i=>i.dataset.sc==='h').value,av=ins.find(i=>i.dataset.sc==='a').value;
-   if(hv===''||av==='')throw new Error('İki skoru da gir.');c.result=E.manualScore(c.snapshot,c.result||{status:'pending'},k,+hv,+av);await store.put(c);st.msg='Skor kaydedildi.';},
+   if(hv===''||av==='')throw new Error('İki skoru da gir.');c.result=E.manualScore(c.snapshot,c.result||{status:'pending'},k,+hv,+av);await store.put(c);st.cEdit=null;st.msg='Skor kaydedildi.';},
   async datareset(){await idb.del('fixtures');await idb.del('csv');applyData(st.bundled.rows,st.bundled.snap,'paket',{checkedAt:st.bundled.histCheckedAt,source:'paket'});st.dataMsg='Uygulamayla gelen veriye dönüldü.';st.dataErr='';},
   async bkdown(){const blob=new Blob([backupJSON()],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='TheTipsFootball-yedek-'+istDay.format(Date.now())+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);st.msg='Yedek dosyası hazırlandı. İndirme başlamadıysa “Yedeği kopyala”yı kullan.';},
   async bkcopy(){await navigator.clipboard.writeText(backupJSON());st.msg='Yedek panoya kopyalandı. Diğer uygulamada “Yedekleme” bölümüne yapıştır.';},
