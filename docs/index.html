@@ -234,7 +234,7 @@ body[data-tab=coupons] .ticket .top small.rate{color:inherit;text-decoration:und
  <button data-tab="analysis"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Kupon Analizi</button>
 </nav>
 <main class="wrap" id="app"><div class="loading"><p>FootInsights arşivi yükleniyor…</p><div class="bar"><i id="pbar"></i></div><p class="micro" id="ptext"></p></div></main>
-<footer class="wrap"><span class="ver">v23</span>3 Aralık 2026 · Veri: <a href="https://footinsights.com/predictions/">FootInsights</a> tahminleri ve <a href="https://footinsights.com/data/">geçmiş CSV</a> (CC BY 4.0). Hesaplamalar TheTipsFootball f828546 kaynağındaki formüllerle yapılır. Eşleşme puanı kazanma olasılığı değildir.</footer>
+<footer class="wrap"><span class="ver">v24</span>3 Aralık 2026 · Veri: <a href="https://footinsights.com/predictions/">FootInsights</a> tahminleri ve <a href="https://footinsights.com/data/">geçmiş CSV</a> (CC BY 4.0). Hesaplamalar TheTipsFootball f828546 kaynağındaki formüllerle yapılır. Eşleşme puanı kazanma olasılığı değildir.</footer>
 <script>
 // Kupon paylaşım görseli: 1080 px genişlikte PNG, üç tasarım. Yalnız Canvas 2D; uygulamada ve testte aynı kod.
 // data: {app, title, dateLabel, savedLabel, status:'won'|'lost'|'pending', won, lost, pending, legs:[{home,away,league,time,label,trust,score,status,manual}]}
@@ -634,7 +634,7 @@ function msResults(){const done=st.ms.done.filter(id=>st.res['ms:'+id]);if(!done
 function autoBox(ctx,R){const t=karne(R.preset);
  if(t.n<10)return `<div class="autobox"><button class="btn auto" disabled>🤖 Otomatik tahmin seç</button><p class="micro">Bu filtrenin henüz yeterli sonuçlanmış kuponu yok; otomatik seçim için en az 10 sonuçlanmış tahmin gerekiyor (şu an ${t.n}). Kupon biriktikçe kendiliğinden açılır.</p></div>`;
  let h=`<div class="autobox"><button class="btn auto" data-act="autoask" data-ctx="${ctx}" aria-expanded="${!!R.ask}">🤖 Otomatik tahmin seç</button><span class="micro">Karne: ${t.n} sonuçlanmış tahmin (${t.w} tuttu)${t.inh.n?` · ${t.inh.n}’i ana filtre “${esc(R.preset.fromGroup)}” kuponlarından devralındı`:''}${t.n<20?' · kanıt az':''}</span>`;
- if(R.ask)h+=`<div class="pop"><h3>Kaç maç istiyorsun?</h3><div class="chips">${[3,5,8,10].map(n=>`<button class="chip" aria-pressed="${(R.askN||5)===n}" data-act="autocnt" data-ctx="${ctx}" data-v="${n}">${n} maç</button>`).join('')}</div><label class="f" style="max-width:180px;margin-top:8px">veya yaz<input type="number" inputmode="numeric" min="1" max="50" value="${R.askN||5}" data-ch="autonum" data-ctx="${ctx}"></label><p class="micro">Önce bu filtrenin kuponları analiz edilir (tür, puan, Trust, 1–2 tahmin, biten maç skorları), sonra seçilir. Mevcut işaretler yenilenir.</p><div class="row"><button class="btn" data-act="autoask" data-ctx="${ctx}">Vazgeç</button><button class="btn pri" data-act="autorun" data-ctx="${ctx}">Analiz et ve seç</button></div></div>`;
+ if(R.ask)h+=`<div class="pop"><h3>Kaç maç istiyorsun?</h3><div class="chips">${[3,5,8,10].map(n=>`<button class="chip" aria-pressed="${(R.askN||5)===n}" data-act="autocnt" data-ctx="${ctx}" data-v="${n}">${n} maç</button>`).join('')}</div><label class="f" style="max-width:180px;margin-top:8px">veya yaz<input type="number" inputmode="numeric" min="1" max="50" value="${R.askN||5}" data-ch="autonum" data-ctx="${ctx}"></label><label class="check" style="margin-top:8px"><input type="checkbox" data-ch="autobt" data-ctx="${ctx}"${R.useBt?' checked':''}>Geçmişte dene sonuçlarını da kullan</label>${R.useBt?`<label class="f" style="max-width:220px">Süre<select data-ch="autobtd" data-ctx="${ctx}">${[14,30,60,0].map(x=>`<option value="${x}"${(R.btDays??30)===x?' selected':''}>${x?'Son '+x+' gün':'Tümü ('+Math.max(0,st.allDays.length-1)+' gün)'}</option>`).join('')}</select></label><p class="micro">Filtre bu sürede geçmiş günlerde çalıştırılır; bulunan maçlarda hangi türün ve hangi puanın tuttuğu kuponlarının karnesiyle birlikte değerlendirilir. Kuponların öncelikli kalır. Geçmiş günlerde Trust olmadığı için Trust yalnız kuponlardan değerlendirilir.</p>`:''}<p class="micro">Önce bu filtrenin kuponları analiz edilir (tür, puan, Trust, 1–2 tahmin, biten maç skorları), sonra seçilir. Mevcut işaretler yenilenir.</p><div class="row"><button class="btn" data-act="autoask" data-ctx="${ctx}">Vazgeç</button><button class="btn pri" data-act="autorun" data-ctx="${ctx}">Analiz et ve seç</button></div></div>`;
  if(R.auto)h+=`<details class="box" data-d="auto-${esc(ctx)}"${od('auto-'+ctx,false)}><summary>🤖 Seçimin dayanağı (karne)</summary><ul class="pk-l micro">${R.auto.summary.map(l=>`<li>${esc(l)}</li>`).join('')}</ul></details>`;
  return h+`</div>`;}
 function resultsInner(ctx,R){const r=R.result;
@@ -775,8 +775,8 @@ function viewCoupons(){
  const list=st.coupons.filter(c=>st.cFilter==='all'||(groupOf(c))===st.cFilter);
  const cnt=k=>list.filter(c=>(c.result?.status||'pending')===k).length;
  let h=`<section class="card"><div class="res-h"><div><h2>Kuponlar · ${st.coupons.length}</h2><p class="micro">${cnt('won')} tuttu · ${cnt('lost')} yattı · ${cnt('pending')} bekliyor</p></div><button class="btn pri" data-act="settleall"${!st.coupons.length||st.busy?' disabled':''}>${st.busy==='settle'?'Kontrol ediliyor…':'Sonuçları çek'}</button></div>
- <p class="micro">Sonuçlar FootInsights’ın 90 dakika skorlarından (geçmiş CSV ve tahmin sayfası) hesaplanır; uygulama açılırken kendiliğinden kontrol edilir. Bulunamayan maça elle skor girebilirsin; elle girilen skorlar korunur. Aynı maçın farklı tahminleri ayrı ayrı sonuçlanır.</p>
- ${names.length>1?`<div class="chips"><button class="chip" aria-pressed="${st.cFilter==='all'}" data-act="cf" data-v="all">Tümü</button>${names.map(n=>`<button class="chip" aria-pressed="${st.cFilter===n}" data-act="cf" data-v="${esc(n)}">${esc(n)}</button>`).join('')}</div>`:''}</section>`;
+ <details class="box" data-d="cgroups"${od('cgroups',false)}><summary>Filtre grubu: ${esc(st.cFilter==='all'?'Tümü':st.cFilter)} · ${list.length} kupon</summary><p class="micro">Sonuçlar FootInsights’ın 90 dakika skorlarından (geçmiş CSV ve tahmin sayfası) hesaplanır; uygulama açılırken kendiliğinden kontrol edilir. Bulunamayan maça elle skor girebilirsin; elle girilen skorlar korunur. Aynı maçın farklı tahminleri ayrı ayrı sonuçlanır.</p>
+ ${names.length>1?`<div class="chips" style="padding-bottom:10px"><button class="chip" aria-pressed="${st.cFilter==='all'}" data-act="cf" data-v="all">Tümü</button>${names.map(n=>`<button class="chip" aria-pressed="${st.cFilter===n}" data-act="cf" data-v="${esc(n)}">${esc(n)}</button>`).join('')}</div>`:''}</details></section>`;
  if(!st.coupons.length)return h+`<div class="card empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4z"/></svg><h3>Henüz kupon yok</h3><p>Arşiv Filtre’de arama yapıp maçları işaretle ve kuponu kaydet.</p><button class="btn pri" data-tab="filter">Arşiv Filtre’ye git</button></div>`+backupBox();
  return h+`<div class="tickets">${list.map(ticket).join('')}</div>`+backupBox();
 }
@@ -827,7 +827,7 @@ function couponSheet(){
  return h+`</div></div>`;
 }
 
-const VERSION='v23',VERSION_DATE='3 Aralık 2026';
+const VERSION='v24',VERSION_DATE='3 Aralık 2026';
 const icons={filter:'<path d="M4 5h16l-6 7v6l-4 2v-8z"/>',presets:'<path d="M6 3h12v18l-6-4-6 4z"/>',analysis:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',coupons:'<path d="M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4z"/><path d="M9 7v10" stroke-dasharray="2 2"/>'};
 function banner(){
  const t=st.tab,cnt=k=>st.coupons.filter(c=>(c.result?.status||'pending')===k).length;
@@ -1041,7 +1041,7 @@ document.addEventListener('click',e=>{
   psel(){selectPreset(t.dataset.id);},
   psearch(){const p=st.presets.find(x=>x.id===st.pSel);st.res.preset=newRes(E.archiveSearch(st.S,{analysisDate:st.pDate||st.search.date},p),p);setTimeout(()=>document.getElementById('res-preset')?.scrollIntoView({behavior:'smooth'}),30);},
   pdel(){st.pConfirm=true;},pdelno(){st.pConfirm=false;},
-  cf(){st.cFilter=t.dataset.v;},
+  cf(){st.cFilter=t.dataset.v;openD.cgroups=false;},
   cedit(){st.cEdit=t.dataset.k||null;},
   copen(){st.cEdit=null;st.cOpen=t.dataset.id;st.cConfirm=false;st.cPresetName=null;st.err='';st.msg='';},
   sharex(){st.sharePreview=null;},
@@ -1058,8 +1058,11 @@ document.addEventListener('click',e=>{
   async msearch(){await new Promise(r=>setTimeout(r,60));acts._ms();st.msg=`${st.ms.done.length} filtre arandı. Sonuçlar aşağıda ayrı kutularda.`;},
   async autorun(){const R=st.res[ctx],n=R.askN||5,inh=inheritedItems(R.preset),P=E.filterProfile(st.S,groupCoupons(R.preset.name),inh,inh.length?R.preset.fromGroup:undefined);
    if(!P.enough)throw new Error('Bu filtrenin yeterli sonuçlanmış kuponu yok (en az 10 tahmin gerekiyor).');
-   const a=E.autoPick(P,R.result,n);if(!a.count)throw new Error('Bu günde seçilebilir maç yok.');
-   R.ids=new Set(Object.keys(a.picks));R.picks=JSON.parse(JSON.stringify(a.picks));R.auto={at:new Date().toISOString(),count:n,picks:a.picks,reasons:a.reasons,summary:E.profileSummary(P),weak:P.weak,profileN:P.n,profileWon:P.won};R.ask=false;R.saved=false;
+   let A;if(R.useBt){const d0=R.btDays??30,days=st.allDays.filter(x=>x<istDay.format(Date.now())).slice(0,d0||undefined),recs=[];
+    for(let i=0;i<days.length;i++){recs.push(...E.backtestRecords(st.S,R.preset,days[i]));if(i%3===0){pop('busy',`Geçmişte deneniyor… ${i+1}/${days.length} gün`);await new Promise(r=>setTimeout(r,0));}}
+    pop('busy','Kuponlar ve geçmiş birlikte değerlendiriliyor…');await new Promise(r=>setTimeout(r,0));A=E.archiveProfile(recs,d0,R.preset.minScore??100);}
+   const a=E.autoPick(P,R.result,n,A);if(!a.count)throw new Error('Bu günde seçilebilir maç yok.');
+   R.ids=new Set(Object.keys(a.picks));R.picks=JSON.parse(JSON.stringify(a.picks));R.auto={at:new Date().toISOString(),count:n,picks:a.picks,reasons:a.reasons,summary:E.profileSummary(P,A),bt:A?{days:A.days,n:A.n,won:A.won,matches:A.matches}:null,weak:P.weak,profileN:P.n,profileWon:P.won};R.ask=false;R.saved=false;
    const legs=Object.values(a.picks).reduce((x,k)=>x+k.length,0);st.msg=`🤖 ${a.count} maç, ${legs} tahmin işaretlendi${a.count<n?` (bu günde seçilebilir ${a.available} maç vardı)`:''}. Nedenleri tahminlerin altında; istediğini değiştirebilirsin.`;},
   async savep(){await savePreset(st.search.name);},
   async pupd(){await updatePreset(false);},async pcopy(){await updatePreset(true);},
@@ -1105,6 +1108,8 @@ document.addEventListener('change',e=>{
  if(c==='bkfile'){const f=t.files?.[0];if(f)runA(async()=>{await importBackup(await f.text());t.value='';},'bk');return;}
  if(c==='bktext'){st.bkText=t.value;return;}
  if(c==='fpsel'){const id=t.dataset.id,a=st.fp.sel;t.checked?a.includes(id)||a.push(id):a.splice(a.indexOf(id),1);render();return;}
+ if(c==='autobt'){st.res[t.dataset.ctx].useBt=t.checked;render();return;}
+ if(c==='autobtd'){st.res[t.dataset.ctx].btDays=+t.value;render();return;}
  if(c==='autonum'){const R=st.res[t.dataset.ctx];R.askN=Math.max(1,Math.min(50,Math.round(+t.value||0)))||R.askN;render();return;}const v=t.type==='checkbox'?t.checked:t.value;
  run(()=>{
   const ns=c.split('-')[0],field=c.slice(ns.length+1);

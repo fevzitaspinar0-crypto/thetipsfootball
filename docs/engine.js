@@ -1089,16 +1089,18 @@ export function filterProfile(S,coupons,inherited=[],source){
  return {n,won,rate:pctS(won,n),byType,byFit,byTrust,one,two,scores,goals,weak:n<20,enough:n>=10,own:{n:own.length,won:own.filter(i=>i.status==='won').length},inh:{n:inh.length,won:inh.filter(i=>i.status==='won').length},source};
 }
 function smooth(w,n,base,k=3){return (w+base*k)/(n+k);}
-export function tipEstimate(P,pick,fit){
+export function tipEstimate(P,pick,fit,A){
  const base=(P.won+1)/(P.n+2),type=pick.market+'/'+pick.predicted,parts=[];
  const t=P.byType.get(type)||{won:0,n:0};parts.push({w:.35,p:smooth(t.won,t.n,base),txt:t.n?`bu türde ${t.won}/${t.n} tuttu`:'bu tür kuponlarında hiç yok'});
  if(P.scores.length){let w=0;for(const s of P.scores){try{if(evaluateFootPick(pick.market,pick.predicted,s.home,s.away))w++;}catch{}}parts.push({w:.30,p:smooth(w,P.scores.length,base),txt:`filtrenin biten maçlarında ${w}/${P.scores.length} tutardı`});}
  const fb=fitBucket(fit);if(fb){const b=P.byFit.get(fb)||{won:0,n:0};parts.push({w:.20,p:smooth(b.won,b.n,base),txt:`eşleşme ${trn(fit)} (${fb} puanlılar ${b.won}/${b.n})`});}
  const tb=trustBucket(pick.trust);if(tb){const b=P.byTrust.get(tb)||{won:0,n:0};parts.push({w:.15,p:smooth(b.won,b.n,base),txt:`Trust ${pick.trust} (Trust ${tb}: ${b.won}/${b.n})`});}
+ if(A&&A.n){const ab=(A.won+1)/(A.n+2),t2=A.byType.get(type)||{won:0,n:0};parts.push({w:.20,p:smooth(t2.won,t2.n,ab,5),txt:`geçmişte dene (${A.days?A.days+' gün':'tümü'}): bu tür ${t2.won}/${t2.n}`});
+  const fb2=fitBucket(fit);if(fb2){const b=A.byFit.get(fb2)||{won:0,n:0};parts.push({w:.10,p:smooth(b.won,b.n,ab,5),txt:`geçmişte dene: ${fb2} puanlılar ${b.won}/${b.n}`});}}
  const W=parts.reduce((a,x)=>a+x.w,0),p=parts.reduce((a,x)=>a+x.w*x.p,0)/W;
  return {p:Math.round(p*1000)/10,parts};
 }
-export function profileSummary(P){
+export function profileSummary(P,A){
  const types=[...P.byType.values()].filter(b=>b.n>=2).sort((a,b)=>b.won/b.n-a.won/a.n||b.n-a.n);
  const lines=[`Karne: ${P.n} sonuçlanmış tahmin, ${P.won} tuttu (%${P.rate}).`];
  if(P.source)lines.push(`Kaynak: ana filtre “${P.source}” kuponlarından bu filtrenin koşullarına uyan ${P.inh.n} tahmin devralındı (${P.inh.won} tuttu) + bu filtrenin kendi ${P.own.n} tahmini (${P.own.won} tuttu).`);
@@ -1108,18 +1110,20 @@ export function profileSummary(P){
  if(P.two.n)lines.push(`Maç başına 1 tahmin: ${P.one.won}/${P.one.n} (%${pctS(P.one.won,P.one.n)}) · 2+ tahmin: ${P.two.won}/${P.two.n} (%${pctS(P.two.won,P.two.n)}), ikisi birden tutan maç ${P.two.allWon}/${P.two.matches}.`);
  else lines.push(`Bu filtrede maç başına hep 1 tahmin seçilmiş (${P.one.won}/${P.one.n}).`);
  const g=P.goals;if(g.matches)lines.push(`Biten ${g.matches} maçta ortalama ${trn(g.avg)} gol · 2+ gol %${pctS(g.over15,g.matches)} · 3+ gol %${pctS(g.over25,g.matches)} · KG %${pctS(g.btts,g.matches)} · ev/beraberlik/deplasman ${g.home}/${g.draw}/${g.away}.`);
+ if(A){const at=[...A.byType.values()].filter(b=>b.n>=3).sort((a,b)=>b.won/b.n-a.won/a.n||b.n-a.n);
+  lines.push(`Geçmişte dene (${A.days?'son '+A.days+' gün':'tüm arşiv'}, ${A.need>=100?'tam eşleşen':'puanı '+trn(A.need)+'+'} maçlar): ${A.matches} maç, ${A.n} tahmin, ${A.won} tuttu (%${pctS(A.won,A.n)})${at.length?' · türler: '+at.slice(0,4).map(b=>`${typeLabel(b.key)} ${b.won}/${b.n}`).join(' · '):''}. Geçmiş günlerde Trust yok; Trust değerlendirmesi yalnız kuponlardan.`);}
  if(P.weak)lines.push('Kanıt az: 20’den az sonuçlanmış tahmin var; seçimler dikkatli değerlendirilmeli.');
  return lines;
 }
 // result: archiveSearch result; returns picks per match id with reasons
-export function autoPick(P,result,count){
+export function autoPick(P,result,count,A){
  const listed=new Map(result.listMatches.map(m=>[m.id,m]));
  const k=p=>p.market+'/'+p.predicted;
  const twoOK=P.two.n>=3&&pctS(P.two.won,P.two.n)>=pctS(P.one.won,P.one.n)-2;
  const cands=[];
  for(const m of result.matches){if(!listed.has(m.id))continue;
   const opts=(m.couponPicks??m.selections).filter(p=>!p.locked&&listed.get(m.id).couponPicks?.some(q=>k(q)===k(p))||(!p.locked&&!listed.get(m.id).couponPicks&&k(p)===k(listed.get(m.id).firstPick)));
-  const est=opts.map(p=>({pick:p,key:k(p),fit:p.conditionFit?.score??m.fit.score,...tipEstimate(P,p,p.conditionFit?.score??m.fit.score)})).sort((a,b)=>b.p-a.p||b.fit-a.fit||(b.pick.trust??-1)-(a.pick.trust??-1));
+  const est=opts.map(p=>({pick:p,key:k(p),fit:p.conditionFit?.score??m.fit.score,...tipEstimate(P,p,p.conditionFit?.score??m.fit.score,A)})).sort((a,b)=>b.p-a.p||b.fit-a.fit||(b.pick.trust??-1)-(a.pick.trust??-1));
   if(est.length)cands.push({m,est});}
  cands.sort((a,b)=>b.est[0].p-a.est[0].p||b.m.fit.score-a.m.fit.score);
  const chosen=cands.slice(0,Math.max(1,count)),picks={},reasons={};
@@ -1128,4 +1132,19 @@ export function autoPick(P,result,count){
   picks[c.m.id]=sel.map(x=>x.key);
   sel.forEach((x,i)=>{reasons[c.m.id+'|'+x.key]=`Tahmini başarı %${trn(x.p)} — ${x.parts.map(q=>q.txt).join(' · ')}${i===1?' · karnede 2 tahminli maçlar da başarılı olduğu için ikinci tahmin eklendi':''}`;});}
  return {picks,reasons,available:cands.length,count:chosen.length,twoOK};
+}
+
+// "Geçmişte dene" records for the auto pick (optional second source; no Trust in past days).
+export function backtestRecords(S,preset,day){
+ let r;try{r=archiveSearch(S,{analysisDate:day},preset);}catch{return [];}
+ const out=[];
+ for(const m of r.matches)for(const p of m.selections||[]){if(!p.outcome||p.locked)continue;const sc=String(p.outcome.score).split('–').map(Number);
+  out.push({id:m.id,type:p.market+'/'+p.predicted,fit:p.conditionFit?.score??m.fit.score,won:!!p.outcome.correct,home:sc[0],away:sc[1]});}
+ return out;
+}
+export function archiveProfile(records,days,need=100){
+ const by=(rs,fn)=>{const m=new Map();for(const r of rs){const k=fn(r);if(k===null)continue;const b=m.get(k)||{key:k,won:0,n:0};b.n++;if(r.won)b.won++;m.set(k,b);}return m;};
+ // like "Geçmişte dene": type success over matches at/above the filter's minimum score (default only full matches)
+ const main=records.filter(r=>r.fit>=need);
+ return {days,need,n:main.length,won:main.filter(r=>r.won).length,matches:new Set(main.map(r=>r.id)).size,byType:by(main,r=>r.type),byFit:by(records,r=>fitBucket(r.fit))};
 }
