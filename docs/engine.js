@@ -1170,7 +1170,19 @@ export function profileSummary(P,A){
  return lines;
 }
 // result: archiveSearch result; returns picks per match id with reasons
-export function autoPick(P,result,count,A,firstOnly){
+export const autoMethodLabels={profile:'Kupon profili',history:'Geçmiş başarısı'},autoModeLabels={balanced:'Dengeli',safe:'Güvenli'};
+// best of the 4 history criteria for one tip of an archive-search match (at the match's own time)
+export function tipHistory(S,f,pick){
+ if(!S._hl)S._hl=createHistoryLookup(S.history,Date.now());if(!S._hc)S._hc=new Map();
+ const key='ap|'+(f.url||f.id)+'|'+f.date+'|'+pick.market+'/'+pick.predicted;if(S._hc.has(key))return S._hc.get(key);
+ const all=[];for(const sc of archiveHistoryScopes){let h;try{h=S._hl(f,{market:pick.market,predicted:String(pick.predicted)},sc);}catch{h=null;}
+  if(h&&h.samples&&h.leagueKnown!==false)all.push({scope:sc,samples:h.samples,rate:Math.round(h.correct/h.samples*1000)/10,wilson:Math.round(wilson(h.correct,h.samples)*1000)/10});}
+ const ok=all.filter(x=>x.samples>=5).sort((a,b)=>b.wilson-a.wilson||b.samples-a.samples),best=ok[0]||null;
+ const r={best,all};S._hc.set(key,r);return r;
+}
+export function autoPick(P,result,count,A,firstOnly,opt={}){
+ const method=opt.method==='history'?'history':'profile',mode=opt.mode==='safe'?'safe':'balanced',S=opt.S;
+ if(method==='history')return autoPickHistory(S,result,count,firstOnly,mode,P);
  const listed=new Map(result.listMatches.map(m=>[m.id,m]));
  const k=p=>p.market+'/'+p.predicted;
  const twoOK=P.two.n>=3&&pctS(P.two.won,P.two.n)>=pctS(P.one.won,P.one.n)-2;
@@ -1181,13 +1193,31 @@ export function autoPick(P,result,count,A,firstOnly){
   const est=opts.map(p=>({pick:p,key:k(p),fit:p.conditionFit?.score??m.fit.score,...tipEstimate(P,p,p.conditionFit?.score??m.fit.score,A)})).sort((a,b)=>b.p-a.p||b.fit-a.fit||(b.pick.trust??-1)-(a.pick.trust??-1));
   if(est.length)cands.push({m,est});}
  cands.sort((a,b)=>b.est[0].p-a.est[0].p||b.m.fit.score-a.m.fit.score);
- const chosen=cands.slice(0,Math.max(1,count)),picks={},reasons={};
+ const pool=mode==='safe'?cands.filter(c=>c.est[0].p>=75):cands;
+ const chosen=pool.slice(0,Math.max(1,count)),picks={},reasons={};
  for(const c of chosen){const sel=[c.est[0]];
   const s2=c.est[1];if(twoOK&&s2&&s2.p>=75&&s2.p>=c.est[0].p-6)sel.push(s2);
   picks[c.m.id]=sel.map(x=>x.key);
   const order=(c.m.couponPicks??c.m.selections??[]).map(k);
   sel.forEach((x,i)=>{const r=order.indexOf(x.key)+1;reasons[c.m.id+'|'+x.key]=`${r?r+'. tahmin · ':''}Tahmini başarı %${trn(x.p)} — ${x.parts.map(q=>q.txt).join(' · ')}${i===1?' · karnede 2 tahminli maçlar da başarılı olduğu için ikinci tahmin eklendi':''}`;});}
- return {picks,reasons,available:cands.length,count:chosen.length,twoOK};
+ return {picks,reasons,available:cands.length,count:chosen.length,twoOK,method,mode,safeShort:mode==='safe'&&chosen.length<count};
+}
+function autoPickHistory(S,result,count,firstOnly,mode,P){
+ const listed=new Map(result.listMatches.map(m=>[m.id,m]));
+ const k=p=>p.market+'/'+p.predicted,cands=[];
+ for(const m of result.matches){if(!listed.has(m.id))continue;const L=listed.get(m.id),fp=L.firstPick;
+  const opts=firstOnly?(fp?[(m.couponPicks??m.selections).find(p=>k(p)===k(fp))||fp]:[]):(m.couponPicks??m.selections).filter(p=>!p.locked&&(L.couponPicks?L.couponPicks.some(q=>k(q)===k(p)):k(p)===k(fp)));
+  const order=(m.couponPicks??m.selections??[]).map(k);
+  const est=opts.map(p=>{const h=tipHistory(S,m,p),fit=p.conditionFit?.score??m.fit.score,kp=P&&h.best?tipEstimate(P,p,fit):null;return {pick:p,key:k(p),rank:order.indexOf(k(p))+1,h,kp,score:h.best?(kp?Math.round((h.best.wilson*.7+kp.p*.3)*10)/10:h.best.wilson):0};}).filter(e=>e.h.best).filter(e=>mode!=='safe'||(e.h.best.samples>=10&&e.h.best.wilson>=60))
+   .sort((a,b)=>b.score-a.score||b.h.best.samples-a.h.best.samples||(b.pick.trust??-1)-(a.pick.trust??-1));
+  if(est.length)cands.push({m,est});}
+ cands.sort((a,b)=>b.est[0].score-a.est[0].score||b.m.fit.score-a.m.fit.score);
+ const chosen=cands.slice(0,Math.max(1,count)),picks={},reasons={};
+ const line=x=>`${archiveHistoryLabels[x.scope]}: ${x.samples} kayıt · %${trn(x.rate)} · Wilson %${trn(x.wilson)}`;
+ for(const c of chosen){const e=c.est[0];picks[c.m.id]=[e.key];
+  const others=e.h.all.filter(x=>x.scope!==e.h.best.scope);
+  reasons[c.m.id+'|'+e.key]=`${e.rank?e.rank+'. tahmin · ':''}En güçlü geçmiş — ${line(e.h.best)}${others.length?' · Diğer: '+others.map(line).join(' · '):''}${e.kp?` · Karne (%30 katkı): tahmini başarı %${trn(e.kp.p)} — ${e.kp.parts.map(q=>q.txt).join(' · ')}`:''}`;}
+ return {picks,reasons,available:cands.length,count:chosen.length,twoOK:false,method:'history',mode,safeShort:mode==='safe'&&chosen.length<count};
 }
 
 // "Geçmişte dene" records for the auto pick (optional second source; no Trust in past days).
