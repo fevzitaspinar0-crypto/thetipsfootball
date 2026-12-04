@@ -227,7 +227,7 @@ body[data-tab=coupons] .ticket .top small.rate{color:inherit;text-decoration:und
  <button data-tab="analysis"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Kupon Analizi</button>
 </nav>
 <main class="wrap" id="app"><div class="loading"><p>FootInsights arşivi yükleniyor…</p><div class="bar"><i id="pbar"></i></div><p class="micro" id="ptext"></p></div></main>
-<footer class="wrap"><span class="ver">v15</span>3 Aralık 2026 · Veri: <a href="https://footinsights.com/predictions/">FootInsights</a> tahminleri ve <a href="https://footinsights.com/data/">geçmiş CSV</a> (CC BY 4.0). Hesaplamalar TheTipsFootball f828546 kaynağındaki formüllerle yapılır. Eşleşme puanı kazanma olasılığı değildir.</footer>
+<footer class="wrap"><span class="ver">v16</span>3 Aralık 2026 · Veri: <a href="https://footinsights.com/predictions/">FootInsights</a> tahminleri ve <a href="https://footinsights.com/data/">geçmiş CSV</a> (CC BY 4.0). Hesaplamalar TheTipsFootball f828546 kaynağındaki formüllerle yapılır. Eşleşme puanı kazanma olasılığı değildir.</footer>
 <script>
 // Kupon paylaşım görseli: 1080 px genişlikte PNG, üç tasarım. Yalnız Canvas 2D; uygulamada ve testte aynı kod.
 // data: {app, title, dateLabel, savedLabel, status:'won'|'lost'|'pending', won, lost, pending, legs:[{home,away,league,time,label,trust,score,status,manual}]}
@@ -273,7 +273,7 @@ function ticket(d){
   x.font=F(700,30);x.fillStyle='#0f1f18';x.fillText(fit(x,l.label,maxL),cx+PAD,y+140);
   let chipX=cx+PAD;const chip=(t,bg,fg)=>{x.font=F(800,24);const tw=x.measureText(t).width+26;x.fillStyle=bg;rr(x,chipX,y+156,tw,40,10);x.fill();x.fillStyle=fg;x.fillText(t,chipX+13,y+184);chipX+=tw+12;};
   if(Number.isInteger(l.trust))chip('Trust '+l.trust+'/10','#ffd21f','#221a00');
-  if(Number.isFinite(l.fit))chip('Eşleşme '+(Math.round(l.fit*100)/100).toLocaleString('tr-TR')+'/100','#e3f3ea','#0b5a3c');
+  if(Number.isFinite(l.fit))chip((l.fitLabel||'Eşleşme')+' '+(Math.round(l.fit*100)/100).toLocaleString('tr-TR')+'/100','#e3f3ea','#0b5a3c');
   const bw=212,bh=rowH-56,bx=cx+cw-PAD-bw,by=y+28,soft=l.status==='won'?'#e3f5ea':l.status==='lost'?'#fde9e6':'#fff6cc';
   x.fillStyle=soft;rr(x,bx,by,bw,bh,22);x.fill();x.strokeStyle=col;x.globalAlpha=.35;x.lineWidth=3;rr(x,bx,by,bw,bh,22);x.stroke();x.globalAlpha=1;
   x.textAlign='center';x.font=F(900,56);x.fillStyle='#0f1f18';x.fillText(scoreText(l),bx+bw/2,by+bh/2+8);
@@ -676,12 +676,14 @@ function viewPresets(){
  return h;
 }
 
+function groupOf(c){return c?.snapshot?.archiveSearch?.filterName||c?.snapshot?.groupName||'Manuel kupon';}
+const scoreLbl=c=>c?.snapshot?.scoreLabel||'Eşleşme';
 function cStats(c){let won=0,lost=0;const legs=c.snapshot?.legs||[];for(const l of legs){const r=c.result?.matches?.[E.manualCandidateKey(l)];if(r?.status==='won')won++;else if(r?.status==='lost')lost++;}const n=won+lost;return {won,lost,pending:legs.length-n,n,rate:n?Math.round(won/n*1000)/10:null};}
 const catNames={'1x2':'Maç sonucu',dc:'Çifte şans',ou15:'1,5 Alt/Üst',ou25:'2,5 Alt/Üst',ou35:'3,5 Alt/Üst',btts:'KG Var/Yok'};
 function typeBreak(c){const m=new Map();for(const l of c.snapshot?.legs||[]){const k=l.selection.market,name=catNames[k]||l.selection.label;if(!m.has(name))m.set(name,{name,won:0,lost:0,pending:0,order:Object.keys(catNames).indexOf(k)});const r=c.result?.matches?.[E.manualCandidateKey(l)],t=m.get(name);if(r?.status==='won')t.won++;else if(r?.status==='lost')t.lost++;else t.pending++;}return [...m.values()].sort((a,b)=>(b.won+b.lost+b.pending)-(a.won+a.lost+a.pending)||a.order-b.order);}
 function typeBreakHtml(c){const ts=typeBreak(c);if(!ts.length)return '';return `<div class="tb">${ts.map(t=>{const n=t.won+t.lost;return `<div class="tb-row"><span class="tb-n">${esc(t.name)}</span><span class="tb-bar"><i style="width:${n?Math.max(4,t.won/n*100):0}%" class="${n&&t.won/n<.5?'low':''}"></i></span><span class="tb-v">${n?`${t.won}/${n} · %${nf(Math.round(t.won/n*1000)/10)}`:'bekliyor'}${t.pending&&n?` <small>+${t.pending} bekliyor</small>`:''}</span></div>`;}).join('')}</div>`;}
 function statsText(c){const t=cStats(c);return t.n?`${t.won}/${t.n} tuttu · %${nf(t.rate)}${t.pending?` · ${t.pending} bekliyor`:''}`:'Sonuçlar bekleniyor';}
-function shareData(c){const s=c.snapshot,t=cStats(c);return {title:s.archiveSearch?.filterName||'Manuel kupon',dateLabel:dayName(s.date),status:c.result?.status||'pending',won:t.won,lost:t.lost,pending:t.pending,types:typeBreak(c),legs:(s.legs||[]).map(l=>{const r=c.result?.matches?.[E.manualCandidateKey(l)];return {home:l.fixture.home,away:l.fixture.away,league:l.fixture.league,time:fmt(l.fixture.date,{day:'numeric',month:'short',weekday:'short',hour:'2-digit',minute:'2-digit'}),label:l.selection.label||E.footPredictionLabel(l.selection.market,l.selection.predicted),trust:Number.isInteger(l.selection.trust)?l.selection.trust:null,fit:Number.isFinite(l.score)?l.score:(l.archiveFit?.score??null),score:r&&(r.status==='won'||r.status==='lost')?r.score:null,status:r?.status==='won'||r?.status==='lost'?r.status:'pending'};})};}
+function shareData(c){const s=c.snapshot,t=cStats(c);return {title:groupOf({snapshot:s}),dateLabel:dayName(s.date),status:c.result?.status||'pending',won:t.won,lost:t.lost,pending:t.pending,types:typeBreak(c),legs:(s.legs||[]).map(l=>{const r=c.result?.matches?.[E.manualCandidateKey(l)];return {home:l.fixture.home,away:l.fixture.away,league:l.fixture.league,time:fmt(l.fixture.date,{day:'numeric',month:'short',weekday:'short',hour:'2-digit',minute:'2-digit'}),label:l.selection.label||E.footPredictionLabel(l.selection.market,l.selection.predicted),trust:Number.isInteger(l.selection.trust)?l.selection.trust:null,fit:Number.isFinite(l.score)?l.score:(l.archiveFit?.score??null),fitLabel:scoreLbl(c),score:r&&(r.status==='won'||r.status==='lost')?r.score:null,status:r?.status==='won'||r?.status==='lost'?r.status:'pending'};})};}
 async function shareCoupon(c){
  try{await Promise.all(['900 52px Inter','800 30px Inter','700 30px Inter','500 25px Inter','italic 800 32px Inter'].map(f=>document.fonts.load(f)));}catch{}
  const canvas=window.renderCouponImage(shareData(c),'ticket');
@@ -694,12 +696,12 @@ async function shareCoupon(c){
  st.sharePreview=URL.createObjectURL(blob);st.msg='Görsel hazır. Resme uzun basıp “Fotoğraflar’a Ekle” veya “Paylaş” diyebilirsin.';
 }
 function ticket(c){const s=c.snapshot,st2=c.result?.status||'pending',legs=s.legs||[];
- return `<button class="ticket" data-act="copen" data-id="${esc(c.id)}" aria-label="${esc(s.date)} tarihli kuponu aç"><div class="top"><div><b>${esc(s.archiveSearch?.filterName||'Manuel kupon')}</b><small>${esc(dayName(s.date))} · ${legs.length} tahmin</small><small class="rate">${esc(statsText(c))}</small></div><span class="stamp ${st2}">${statusText[st2]}</span></div><div class="perf"></div><div class="legs">${legs.slice(0,3).map(l=>{const r=c.result?.matches?.[E.manualCandidateKey(l)];return `<div class="leg"><div><b>${esc(l.fixture.home)} – ${esc(l.fixture.away)}</b><span>${esc(l.selection.label)} · ${Number.isInteger(l.selection.trust)?'Trust '+l.selection.trust+'/10':'Trust: Veri yok'} · Eşleşme ${nf(l.score)}/100</span></div>${r?`<span class="tag ${r.status}">${esc(r.score)}</span>`:'<span class="tag pending">—</span>'}</div>`;}).join('')}${legs.length>3?`<p class="micro">+${legs.length-3} tahmin detayda</p>`:''}</div></button>`;}
+ return `<button class="ticket" data-act="copen" data-id="${esc(c.id)}" aria-label="${esc(s.date)} tarihli kuponu aç"><div class="top"><div><b>${esc(groupOf({snapshot:s}))}</b><small>${esc(dayName(s.date))} · ${legs.length} tahmin</small><small class="rate">${esc(statsText(c))}</small></div><span class="stamp ${st2}">${statusText[st2]}</span></div><div class="perf"></div><div class="legs">${legs.slice(0,3).map(l=>{const r=c.result?.matches?.[E.manualCandidateKey(l)];return `<div class="leg"><div><b>${esc(l.fixture.home)} – ${esc(l.fixture.away)}</b><span>${esc(l.selection.label)} · ${Number.isInteger(l.selection.trust)?'Trust '+l.selection.trust+'/10':'Trust: Veri yok'} · ${esc(scoreLbl(c))} ${nf(l.score)}/100</span></div>${r?`<span class="tag ${r.status}">${esc(r.score)}</span>`:'<span class="tag pending">—</span>'}</div>`;}).join('')}${legs.length>3?`<p class="micro">+${legs.length-3} tahmin detayda</p>`:''}</div></button>`;}
 
 function viewCoupons(){
  if(!st.storeReady)return `<div class="card loading"><p>Kuponlar açılıyor…</p></div>`;
- const names=[...new Set(st.coupons.map(c=>c.snapshot?.archiveSearch?.filterName||'Manuel kupon'))];
- const list=st.coupons.filter(c=>st.cFilter==='all'||(c.snapshot?.archiveSearch?.filterName||'Manuel kupon')===st.cFilter);
+ const names=[...new Set(st.coupons.map(c=>groupOf(c)))];
+ const list=st.coupons.filter(c=>st.cFilter==='all'||(groupOf(c))===st.cFilter);
  const cnt=k=>list.filter(c=>(c.result?.status||'pending')===k).length;
  let h=`<section class="card"><div class="res-h"><div><h2>Kuponlar · ${st.coupons.length}</h2><p class="micro">${cnt('won')} tuttu · ${cnt('lost')} yattı · ${cnt('pending')} bekliyor</p></div><button class="btn pri" data-act="settleall"${!st.coupons.length||st.busy?' disabled':''}>${st.busy==='settle'?'Kontrol ediliyor…':'Sonuçları çek'}</button></div>
  <p class="micro">Sonuçlar FootInsights’ın 90 dakika skorlarından (geçmiş CSV ve tahmin sayfası) hesaplanır; uygulama açılırken kendiliğinden kontrol edilir. Bulunamayan maça elle skor girebilirsin; elle girilen skorlar korunur. Aynı maçın farklı tahminleri ayrı ayrı sonuçlanır.</p>
@@ -734,13 +736,13 @@ async function importBackup(text){
 
 function couponSheet(){
  const c=st.coupons.find(x=>x.id===st.cOpen);if(!c)return '';const s=c.snapshot,a=s.archiveSearch,status=c.result?.status||'pending',now=Date.now();
- let h=`<div class="sheet" data-act="cclose-bg"><div role="dialog" aria-modal="true" aria-label="Kupon detayı"><div class="res-h"><div><h2>${esc(a?.filterName||'Manuel kupon')}</h2><p class="micro">${esc(dayName(s.date))} · ${s.legs.length} tahmin · kaydedildi ${esc(when(c.createdAt))}</p><p class="rate-l">${esc(cStats(c).n?`${cStats(c).won}/${cStats(c).n} tahmin tuttu · Kupon başarısı %${nf(cStats(c).rate)}${cStats(c).pending?` · ${cStats(c).pending} bekliyor`:''}`:'Sonuçlar bekleniyor')}</p>${typeBreakHtml(c)}</div><span class="stamp ${status}">${statusText[status]}</span></div>
+ let h=`<div class="sheet" data-act="cclose-bg"><div role="dialog" aria-modal="true" aria-label="Kupon detayı"><div class="res-h"><div><h2>${esc(groupOf(c))}</h2><p class="micro">${esc(dayName(s.date))} · ${s.legs.length} tahmin · kaydedildi ${esc(when(c.createdAt))}</p><p class="rate-l">${esc(cStats(c).n?`${cStats(c).won}/${cStats(c).n} tahmin tuttu · Kupon başarısı %${nf(cStats(c).rate)}${cStats(c).pending?` · ${cStats(c).pending} bekliyor`:''}`:'Sonuçlar bekleniyor')}</p>${typeBreakHtml(c)}</div><span class="stamp ${status}">${statusText[status]}</span></div>
  <div class="row" style="margin:10px 0"><button class="btn pri" data-act="csettle">Sonuçları çek</button><button class="btn y" data-act="cshare">Paylaş</button><button class="btn" data-act="ccopy">Metni kopyala</button><button class="btn" data-act="cclose">Kapat</button></div>`;
  if(st.msg)h+=`<p class="notice ok" role="status">${esc(st.msg)}</p>`;if(st.err)h+=`<p class="notice err" role="alert">${esc(st.err)}</p>`;
  if(st.sharePreview)h+=`<div class="sharebox"><img src="${st.sharePreview}" alt="Kupon görseli"><button class="btn" data-act="sharex">Önizlemeyi kapat</button></div>`;
  h+=s.legs.map((l,i)=>{const k=E.manualCandidateKey(l),r=c.result?.matches?.[k],started=Date.parse(l.fixture.date)<=now;
   return `<section class="leg-d"><p class="micro" style="margin:0">SEÇİM ${i+1} · ${esc(l.fixture.league||'Lig bilgisi yok')} · ${esc(when(l.fixture.date))}</p><h3>${esc(l.fixture.home)} – ${esc(l.fixture.away)}</h3>
-  <div><span class="pl" style="font-weight:700">${esc(l.selection.label)}</span>${trustTag(l.selection.trust)} <span class="tag">Eşleşme ${nf(l.score)}/100</span> ${r?`<span class="tag big ${r.status}"><b>${esc(r.score)}</b> · <em>${r.status==='won'?'Tuttu':'Tutmadı'}</em>${r.manual?' · elle':''}</span>`:'<span class="tag pending">Sonuç bekleniyor</span>'}</div>
+  <div><span class="pl" style="font-weight:700">${esc(l.selection.label)}</span>${trustTag(l.selection.trust)} <span class="tag">${esc(scoreLbl(c))} ${nf(l.score)}/100</span> ${r?`<span class="tag big ${r.status}"><b>${esc(r.score)}</b> · <em>${r.status==='won'?'Tuttu':'Tutmadı'}</em>${r.manual?' · elle':''}</span>`:'<span class="tag pending">Sonuç bekleniyor</span>'}</div>
   ${l.archiveFit?`<details data-d="lf-${esc(c.id)}-${i}"${od('lf-'+c.id+'-'+i,false)}><summary class="micro" style="cursor:pointer">Koşul ayrıntıları · ${l.archiveFit.matched}/${l.archiveFit.total} · ${nf(l.archiveFit.score)}/100</summary>${condList(l.archiveFit.conditions)}</details>`:'<p class="micro">Bu eski kayıtta koşul detayı yok.</p>'}
   <div class="hist" style="margin-top:6px"><span>Geçmiş maçlar:</span>${E.archiveHistoryScopes.map(k=>`<button class="hbtn" data-act="chist" data-i="${i}" data-scope="${k}">${esc(scopeShort[k])} <i>›</i></button>`).join('')}</div>
   ${started?(st.cEdit===k?`<div class="score-in" style="margin-top:8px"><input type="number" inputmode="numeric" min="0" max="99" aria-label="Ev sahibi skoru" data-sc="h" data-k="${esc(k)}" value="${r?.home??''}"><span>–</span><input type="number" inputmode="numeric" min="0" max="99" aria-label="Deplasman skoru" data-sc="a" data-k="${esc(k)}" value="${r?.away??''}"><button class="btn pri" data-act="cscore" data-k="${esc(k)}">Kaydet</button></div><button class="hbtn" data-act="cedit" data-k="">Vazgeç</button>`:`<button class="hbtn" data-act="cedit" data-k="${esc(k)}">Elle skor gir <i>›</i></button>`):''}
@@ -751,7 +753,7 @@ function couponSheet(){
  return h+`</div></div>`;
 }
 
-const VERSION='v15',VERSION_DATE='3 Aralık 2026';
+const VERSION='v16',VERSION_DATE='3 Aralık 2026';
 const icons={filter:'<path d="M4 5h16l-6 7v6l-4 2v-8z"/>',presets:'<path d="M6 3h12v18l-6-4-6 4z"/>',analysis:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',coupons:'<path d="M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4z"/><path d="M9 7v10" stroke-dasharray="2 2"/>'};
 function banner(){
  const t=st.tab,cnt=k=>st.coupons.filter(c=>(c.result?.status||'pending')===k).length;
@@ -762,7 +764,7 @@ function banner(){
  return `<section class="banner"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${icons[t]}</svg></span><h1>${title}</h1><p>${line}</p><div class="stats">${stats.map(x=>`<span>${esc(x)}</span>`).join('')}</div></section>`;
 }
 /* ---------- v8: Kupon Analizi ---------- */
-function anGroups(){const m=new Map();for(const c of st.coupons){const k=c.snapshot?.archiveSearch?.filterName||'Manuel kupon';if(!m.has(k))m.set(k,[]);m.get(k).push(c);}return m;}
+function anGroups(){const m=new Map();for(const c of st.coupons){const k=groupOf(c);if(!m.has(k))m.set(k,[]);m.get(k).push(c);}return m;}
 function anData(){
  const groups=anGroups();if(!groups.size)return null;
  let g=st.an.group;if(!groups.has(g)){g=[...groups.entries()].map(([k,v])=>[k,v.reduce((n,c)=>n+(c.snapshot?.legs||[]).length,0)]).sort((a,b)=>b[1]-a[1])[0][0];st.an.group=g;}
@@ -913,7 +915,7 @@ document.addEventListener('click',e=>{
   async anbt(){await runBacktest(+t.dataset.i);},async ansave(){await saveSuggestion(+t.dataset.i);},async anai(){await askClaude();},
   async cdelok(){await store.del(st.cOpen);st.coupons=st.coupons.filter(c=>c.id!==st.cOpen);st.cOpen=null;st.msg='Kupon silindi.';},
   async cshare(){const c=st.coupons.find(x=>x.id===st.cOpen);await shareCoupon(c);},
-  async ccopy(){const c=st.coupons.find(x=>x.id===st.cOpen),s=c.snapshot;const txt=[`${s.archiveSearch?.filterName||'Manuel kupon'} · ${dayName(s.date)}`,...s.legs.map(l=>`${l.fixture.home} – ${l.fixture.away} (${when(l.fixture.date)}): ${l.selection.label} · Eşleşme ${nf(l.score)}/100`),'TheTipsFootball · veri: FootInsights'].join('\n');await navigator.clipboard.writeText(txt);st.msg='Kupon metni kopyalandı.';},
+  async ccopy(){const c=st.coupons.find(x=>x.id===st.cOpen),s=c.snapshot;const txt=[`${groupOf({snapshot:s})} · ${dayName(s.date)}`,...s.legs.map(l=>`${l.fixture.home} – ${l.fixture.away} (${when(l.fixture.date)}): ${l.selection.label} · ${esc(scoreLbl(c))} ${nf(l.score)}/100`),'TheTipsFootball · veri: FootInsights'].join('\n');await navigator.clipboard.writeText(txt);st.msg='Kupon metni kopyalandı.';},
   async cpreset(){const c=st.coupons.find(x=>x.id===st.cOpen),a=c.snapshot.archiveSearch,name=(st.cPresetName||'').trim();
    if(!name||name.length>60)throw new Error('1–60 karakterlik bir filtre adı girin.');const key=E.archiveCouponFilterSignature(a);if(!key)throw new Error('Kuponun arşiv koşulları bulunamadı.');
    const rec={kind:'preset',id:'p-'+uid(),name,createdAt:new Date().toISOString(),filter:a.filter??{rules:[]},historyFilter:a.historyFilter,minScore:a.minScore,rangeMode:a.rangeMode,supportPercent:a.supportPercent??75,ids:a.ids??[],reference:a.reference??{},couponGroupName:true};
