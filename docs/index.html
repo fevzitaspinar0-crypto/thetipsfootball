@@ -256,7 +256,7 @@ body[data-tab=coupons] .ticket .top small.rate{color:inherit;text-decoration:und
 <svg class="lines" viewBox="0 0 400 200" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g fill="none" stroke="#fff" stroke-width="1.6"><rect x="8" y="8" width="384" height="184"/><line x1="200" y1="8" x2="200" y2="192"/><circle cx="200" cy="100" r="34"/><rect x="8" y="55" width="52" height="90"/><rect x="340" y="55" width="52" height="90"/><rect x="8" y="80" width="18" height="40"/><rect x="374" y="80" width="18" height="40"/><path d="M60 78a26 26 0 0 1 0 44M340 78a26 26 0 0 0 0 44"/></g><circle cx="200" cy="100" r="2.5" fill="#fff"/></svg>
 <div class="wrap">
  <div class="brand"><i></i><span>TheTips<b>Football</b></span></div>
- <div class="verrow"><div class="appver">Sürüm 4.7</div><button class="setbtn" data-act="setopen" aria-label="Ayarlar">⚙️ Ayarlar</button></div>
+ <div class="verrow"><div class="appver">Sürüm 4.8</div><button class="setbtn" data-act="setopen" aria-label="Ayarlar">⚙️ Ayarlar</button></div>
  <div class="fresh" id="fresh"><span>Veriler yükleniyor…</span></div>
  <div class="board" id="board"><div><div class="num">–</div><span>yaklaşan maç</span></div><div><div class="num">–</div><span>arşiv maçı</span></div><div><div class="num">–</div><span>sonuçlanmış tahmin</span></div></div>
 </div>
@@ -269,7 +269,7 @@ body[data-tab=coupons] .ticket .top small.rate{color:inherit;text-decoration:und
  <button data-tab="daily"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 15h3"/></svg>Günlük Takip</button>
 </nav>
 <main class="wrap" id="app"><div class="loading"><p>FootInsights arşivi yükleniyor…</p><div class="bar"><i id="pbar"></i></div><p class="micro" id="ptext"></p></div></main>
-<footer class="wrap"><span class="ver">Sürüm 4.7</span>3 Aralık 2026 · Veri: <a href="https://footinsights.com/predictions/">FootInsights</a> tahminleri ve <a href="https://footinsights.com/data/">geçmiş CSV</a> (CC BY 4.0). Hesaplamalar TheTipsFootball f828546 kaynağındaki formüllerle yapılır. Eşleşme puanı kazanma olasılığı değildir.</footer>
+<footer class="wrap"><span class="ver">Sürüm 4.8</span>3 Aralık 2026 · Veri: <a href="https://footinsights.com/predictions/">FootInsights</a> tahminleri ve <a href="https://footinsights.com/data/">geçmiş CSV</a> (CC BY 4.0). Hesaplamalar TheTipsFootball f828546 kaynağındaki formüllerle yapılır. Eşleşme puanı kazanma olasılığı değildir.</footer>
 <script>
 // Kupon paylaşım görseli: 1080 px genişlikte PNG, üç tasarım. Yalnız Canvas 2D; uygulamada ve testte aynı kod.
 // data: {app, title, dateLabel, savedLabel, status:'won'|'lost'|'pending', won, lost, pending, legs:[{home,away,league,time,label,trust,score,status,manual}]}
@@ -714,10 +714,10 @@ function couponSettings(c){if(c?.snapshot?.archiveSearch)return c.snapshot.archi
 function groupSettings(name){const cs=groupCoupons(name);if(!cs.length)return null;return couponSettings([...cs].sort((a,b)=>b.createdAt.localeCompare(a.createdAt))[0]);}
 const inhMemo=new Map();
 function inheritedItems(p){if(!p?.fromGroup||p.fromGroup===p.name)return [];const src=groupCoupons(p.fromGroup);if(!src.length)return [];
- const key=p.id+'|'+JSON.stringify([p.filter,p.historyFilter,p.excludeTypes])+'|'+src.map(c=>c.id+':'+Object.values(c.result?.matches||{}).map(m=>m.status[0]).join('')).join(',');
+ const key=p.id+'|'+JSON.stringify([p.filter,p.historyFilter,p.excludeTypes,p.minScore])+'|'+src.map(c=>c.id+':'+Object.values(c.result?.matches||{}).map(m=>m.status[0]).join('')).join(',');
  if(inhMemo.has(key))return inhMemo.get(key);
- const sset=p.base||groupSettings(p.fromGroup),items=E.analysisLegs(st.S,src);
- const out=E.splitByChange(items,sset,{filter:p.filter,minTrust:p.historyFilter?.minTrust,excludeTypes:p.excludeTypes||[]}).kept.map(e=>e.item);
+ const sset=p.base||groupSettings(p.fromGroup),items=withHist(E.analysisLegs(st.S,src));
+ const out=E.splitByChange(items,sset,{filter:p.filter,minTrust:p.historyFilter?.minTrust,excludeTypes:p.excludeTypes||[],minScore:p.minScore,historyScopes:p.historyFilter?.scopes||{}}).kept.map(e=>e.item);
  inhMemo.set(key,out);return out;}
 function pkgDiff(p){if(!p?.fromGroup)return null;const b=p.base||groupSettings(p.fromGroup);if(!b)return null;
  const bm=new Map((b.filter?.rules||[]).map(r=>[r.metric,r])),pm=new Map((p.filter?.rules||[]).map(r=>[r.metric,r])),out=[],chg=new Set();
@@ -728,6 +728,8 @@ function pkgDiff(p){if(!p?.fromGroup)return null;const b=p.base||groupSettings(p
  if(!!b.filter?.bestOnly!==!!p.filter?.bestOnly)out.push(p.filter?.bestOnly?'Sadece Best Tip eklendi':'Sadece Best Tip kaldırıldı');
  const bt=b.historyFilter?.minTrust,pt=p.historyFilter?.minTrust;if(bt!==pt)out.push(`En düşük Trust: ${bt??'yok'} → ${pt??'yok'}`);
  const bx=new Set(b.excludeTypes||[]);for(const t of p.excludeTypes||[])if(!bx.has(t))out.push(`${E.typeLabel(t)} kapalı`);
+ if(b.minScore!==undefined&&p.minScore!==undefined&&b.minScore!==p.minScore)out.push(`En düşük eşleşme puanı: ${nf(b.minScore)} → ${nf(p.minScore)}`);
+ {const bs=b.historyFilter?.scopes||{},ps=p.historyFilter?.scopes||{},ht=v=>`${v.samples} kayıt · %${nf(v.rate)} · Wilson %${nf(v.wilson)}`;for(const k of Object.keys(ps))if(JSON.stringify(bs[k])!==JSON.stringify(ps[k]))out.push(bs[k]?`${E.archiveHistoryLabels[k]}: ${ht(bs[k])} → ${ht(ps[k])}`:`Yeni geçmiş ölçütü: ${E.archiveHistoryLabels[k]} (${ht(ps[k])})`);}
  for(const t of bx)if(!(p.excludeTypes||[]).includes(t))out.push(`${E.typeLabel(t)} yeniden açık`);
  return {out,chg};}
 function karne(p){const own=settledTips(p.name),inh=inheritedItems(p),w=inh.filter(i=>i.status==='won').length;return {n:own.n+inh.length,w:own.w+w,own,inh:{n:inh.length,w}};}
@@ -980,7 +982,7 @@ function couponSheet(){
  return h+`</div></div>`;
 }
 
-const VERSION='4.7',VERSION_DATE='3 Aralık 2026';
+const VERSION='4.8',VERSION_DATE='3 Aralık 2026';
 const icons={filter:'<path d="M4 5h16l-6 7v6l-4 2v-8z"/>',presets:'<path d="M6 3h12v18l-6-4-6 4z"/>',analysis:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',coupons:'<path d="M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4z"/><path d="M9 7v10" stroke-dasharray="2 2"/>',daily:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 15h3"/>'};
 function banner(){
  const t=st.tab,cnt=k=>st.coupons.filter(c=>(c.result?.status||'pending')===k).length;
@@ -1001,13 +1003,14 @@ function anGroups(){const src=st.an.src||'coupons',m=new Map();
  if(src!=='daily')for(const c of st.coupons){const k=groupOf(c);if(!m.has(k))m.set(k,[]);m.get(k).push(c);}
  if(src!=='coupons')for(const d of st.daily){if(!d.legs?.length)continue;const k=dailyName(d);if(!m.has(k))m.set(k,[]);}
  return m;}
+function withHist(items){for(const i of items)if(!i.hist)try{i.hist=E.itemHistory(st.S,i);}catch{i.hist={};}return items;}
 function anData(){
  const groups=anGroups();if(!groups.size)return null;
  let g=st.an.group;if(!groups.has(g)){g=[...groups.entries()].map(([k,v])=>[k,v.reduce((n,c)=>n+(c.snapshot?.legs||[]).length,0)+dailyDocs(k).reduce((n,d)=>n+(d.legs?.length||0),0)]).sort((a,b)=>b[1]-a[1])[0][0];st.an.group=g;}
  const coupons=groups.get(g),latest=[...coupons].sort((a,b)=>b.createdAt.localeCompare(a.createdAt))[0];
  const settings=latest?couponSettings(latest):presetSettings(g),src=st.an.src||'coupons';
  const sigs=new Set(coupons.map(c=>c.snapshot?.archiveSearch?E.archiveCouponFilterSignature(c.snapshot.archiveSearch)||'-':JSON.stringify(c.snapshot?.analysis?.settings?{...c.snapshot.analysis.settings,date:0,extraSets:(c.snapshot.analysis.settings.extraSets||[]).map(x=>({...x,date:0}))}:null)));
- const items=[...(src!=='daily'?E.analysisLegs(st.S,coupons):[]),...(src!=='coupons'?E.dailyItems(st.S,dailyDocs(g),st.an.dmode||'first'):[])],settled=items.filter(i=>i.status!=='pending');
+ const items=withHist([...(src!=='daily'?E.analysisLegs(st.S,coupons):[]),...(src!=='coupons'?E.dailyItems(st.S,dailyDocs(g),st.an.dmode||'first'):[])]),settled=items.filter(i=>i.status!=='pending');
  return {g,groups,coupons,settings,mixed:sigs.size>1,items,settled,sugg:E.suggestions(items,settings),pk:E.suggestionPackages(items,settings)};
 }
 const pct=n=>'%'+nf(n);
@@ -1030,7 +1033,7 @@ function viewAnalysis(){
  sugg.forEach((s,i)=>{const bt=st.an.bt[g+'|'+i];
   h+=`<div class="sugg${s.weak?' weak':''}"><div class="sg-h"><b>${esc(s.text)}</b>${s.weak?'<span class="tag pending">Zayıf kanıt</span>':'<span class="tag won">Daha güçlü kanıt</span>'}</div>
   <p class="micro">${s.before.won}/${s.before.n} (${pct(E.rate(s.before.won,s.before.n))}, Wilson ${pct(s.wBefore)}) → <b>${s.after.won}/${s.after.n}</b> (${pct(E.rate(s.after.won,s.after.n))}, Wilson ${pct(s.wAfter)}) · elenen: ${s.removedLost} tutmayan, ${s.removedWon} tutan</p>${couponLists(g+'|sl'+i,E.splitByChange(d.items,d.settings,suggChange(s)))}${s.removedWon>=s.removedLost&&s.removedWon>0?'<p class="micro"><b>Dikkat:</b> elenen tutan sayısı, elenen tutmayan sayısından az değil; kupon sayın belirgin azalır.</p>':''}
-  <div class="row">${s.filter||s.kind==='type'?`<button class="btn" data-act="anbt" data-i="${i}"${bt?.running?' disabled':''}>${bt?.running?`Test ediliyor… ${bt.done}/${bt.total}`:'Geçmişte dene'}</button><button class="btn y" data-act="ansave" data-i="${i}"${st.storeReady?'':' disabled'}>Yeni filtre olarak kaydet</button>`:s.kind==='trust'?`<button class="btn y" data-act="ansave" data-i="${i}">Yeni filtre olarak kaydet</button><span class="micro">Geçmiş günlerde Trust yayınlanmadığı için bu öneri geçmişte test edilemez.</span>`:'<span class="micro">Kupon seçerken “Tahmin türleri” ile uygula; filtre koşulu değildir.</span>'}</div>
+  <div class="row">${s.filter||s.kind==='type'||s.kind==='minscore'||s.kind==='hist'?`<button class="btn" data-act="anbt" data-i="${i}"${bt?.running?' disabled':''}>${bt?.running?`Test ediliyor… ${bt.done}/${bt.total}`:'Geçmişte dene'}</button><button class="btn y" data-act="ansave" data-i="${i}"${st.storeReady?'':' disabled'}>Yeni filtre olarak kaydet</button>`:s.kind==='trust'?`<button class="btn y" data-act="ansave" data-i="${i}">Yeni filtre olarak kaydet</button><span class="micro">Geçmiş günlerde Trust yayınlanmadığı için bu öneri geçmişte test edilemez.</span>`:'<span class="micro">Kupon seçerken “Tahmin türleri” ile uygula; filtre koşulu değildir.</span>'}</div>
   ${bt&&!bt.running?btText(bt)+btLists(g+'|'+i,bt):''}</div>`;});
  if(sugg.length)h+=`</details>`;
  h+=`<label class="f" style="max-width:240px;margin-top:10px">Geçmişte dene süresi<select data-ch="andays">${[14,30,60,90,0].map(x=>`<option value="${x}"${st.an.days===x?' selected':''}>${x?'Son '+x+' gün':'Tümü ('+Math.max(0,st.allDays.length-1)+' gün)'}</option>`).join('')}</select></label></section>`;
@@ -1047,16 +1050,16 @@ function viewAnalysis(){
  h+=pkSection(d);
  return h;
 }
-function pkFinal(d,p){const a=d.settings;const hist={scopes:a.historyFilter?.scopes||{},...(p.minTrust!==undefined?{minTrust:p.minTrust}:a.historyFilter?.minTrust!==undefined?{minTrust:a.historyFilter.minTrust}:{})};
- return {filter:p.filter||a.filter||{rules:[]},historyFilter:E.validateArchiveHistory(hist.minTrust!==undefined||Object.keys(hist.scopes).length?hist:undefined),excludeTypes:p.excludeTypes||[]};}
+function pkFinal(d,p){const a=d.settings;const hist={scopes:p.historyScopes||a.historyFilter?.scopes||{},...(p.minTrust!==undefined?{minTrust:p.minTrust}:a.historyFilter?.minTrust!==undefined?{minTrust:a.historyFilter.minTrust}:{})};
+ return {filter:p.filter||a.filter||{rules:[]},historyFilter:E.validateArchiveHistory(hist.minTrust!==undefined||Object.keys(hist.scopes).length?hist:undefined),excludeTypes:p.excludeTypes||[],minScore:p.minScore??a.minScore};}
 function pkCondBox(d,p,key){const f=pkFinal(d,p),a=d.settings,sig=r=>JSON.stringify([r.metric,r.op,r.value,r.max]),old=new Set((a.filter?.rules||[]).map(sig)),oldT=new Set(a.excludeTypes||[]);
  const nw='<span class="tag won">yeni</span>',li=[];
  for(const r of f.filter.rules||[])li.push(`<li>${esc(ruleText(r))} ${old.has(sig(r))?'':nw}</li>`);
  if(f.filter.bestOnly)li.push('<li>Sadece Best Tip</li>');
- for(const [k,v] of Object.entries(f.historyFilter?.scopes||{}))li.push(`<li>${esc(E.archiveHistoryLabels[k])}: en az ${v.samples} kayıt · %${nf(v.rate)} · Wilson %${nf(v.wilson)}</li>`);
+ for(const [k,v] of Object.entries(f.historyFilter?.scopes||{}))li.push(`<li>${esc(E.archiveHistoryLabels[k])}: en az ${v.samples} kayıt · %${nf(v.rate)} · Wilson %${nf(v.wilson)} ${JSON.stringify(a.historyFilter?.scopes?.[k])===JSON.stringify(v)?'':nw}</li>`);
  if(f.historyFilter?.minTrust!==undefined)li.push(`<li>En düşük Trust ${f.historyFilter.minTrust}/10 ${f.historyFilter.minTrust!==a.historyFilter?.minTrust?nw:''}</li>`);
  for(const t of f.excludeTypes)li.push(`<li>${esc(E.typeLabel(t))} seçilmez ${oldT.has(t)?'':nw}</li>`);
- if(a.minScore!==undefined)li.push(`<li>En düşük eşleşme puanı ${nf(a.minScore)}</li>`);
+ if(f.minScore!==undefined)li.push(`<li>En düşük eşleşme puanı ${nf(f.minScore)} ${f.minScore!==a.minScore?nw:''}</li>`);
  return `<details class="box ml" data-d="${esc(key)}"${od(key,false)}><summary>Kaydedilecek koşullar · ${li.length}</summary><ul class="pk-l micro">${li.join('')}</ul>${a.notCarried?.length?`<p class="micro"><b>Aktarılamayan eski ayarlar:</b> ${a.notCarried.map(esc).join(' · ')}. Bunlar eski uygulamanın puanlamasına ait; arşiv filtresinde karşılığı yok.</p>`:''}</details>`;}
 function pkSaveable(d,p){const f=E.validateArchiveFilter(p.filter);return !!f||p.minTrust!==undefined||Object.keys(d.settings.historyFilter?.scopes||{}).length>0;}
 function pkSection(d){
@@ -1094,39 +1097,40 @@ function btLists(key,bt){if(!bt.modList)return '';const k=m=>m.id+'|'+m.label,mk
  return `<details class="box ml" data-d="${esc(key)}-bm"${od(key+'-bm',false)}><summary>Öneriyle bulunan maçlar · ${bt.modList.length} <small>(${w(bt.modList)} tuttu)</small></summary>${bt.modList.length?btRows(key+'-bm',bt.modList):'<p class="micro">Maç çıkmadı.</p>'}</details>
  <details class="box ml" data-d="${esc(key)}-bl"${od(key+'-bl',false)}><summary>Önerinin eledikleri · ${lost.length} <small>(${w(lost)} tutmuştu, ${lost.length-w(lost)} tutmamıştı)</small></summary>${lost.length?btRows(key+'-bl',lost):'<p class="micro">Mevcut filtrenin bulup önerinin elediği maç yok.</p>'}</details>
  ${added.length?`<details class="box ml" data-d="${esc(key)}-ba"${od(key+'-ba',false)}><summary>Öneriyle yeni gelenler · ${added.length} <small>(${w(added)} tuttu)</small></summary><p class="micro">Kapalı tür yüzünden bu maçlarda başka bir tahmin seçildi.</p>${btRows(key+'-ba',added)}</details>`:''}`;}
-function suggChange(s){return s.kind==='trust'?{minTrust:s.minTrust}:s.kind==='type'?{excludeTypes:[s.excludeType]}:{filter:s.filter};}
+function suggChange(s){return s.kind==='trust'?{minTrust:s.minTrust}:s.kind==='type'?{excludeTypes:[s.excludeType]}:s.kind==='minscore'?{minScore:s.minScore}:s.kind==='hist'?{historyScopes:s.historyScopes}:{filter:s.filter};}
+function btSettings(a,o){return {...a,...(o.minScore!==undefined?{minScore:o.minScore}:{}),...(o.historyScopes?{historyFilter:{...(a.historyFilter||{}),scopes:o.historyScopes}}:{})};}
 function btText(bt){return `<p class="micro bt">${bt.total} gün, tam eşleşen maçlar: mevcut ${bt.base.won}/${bt.base.n} (${pct(E.rate(bt.base.won,bt.base.n))}, Wilson ${pct(E.wl(bt.base.won,bt.base.n))}) → öneri ${bt.mod.won}/${bt.mod.n} (${pct(E.rate(bt.mod.won,bt.mod.n))}, Wilson ${pct(E.wl(bt.mod.won,bt.mod.n))})${bt.note?' · '+esc(bt.note):''}</p><p class="micro">${(()=>{const d=E.rate(bt.mod.won,bt.mod.n)-E.rate(bt.base.won,bt.base.n);return bt.mod.n<20?'Geçmişte yeterli maç çıkmadı; sonuç güvenilir değil.':d>=3?'Geçmişte de belirgin iyileşme var.':d>-1?'Geçmişte fark küçük; bu öneri yalnız senin kuponlarına özgü olabilir.':'Geçmişte sonuç kötüleşiyor; bu öneriyi uygulamaman daha iyi olabilir.';})()}</p>`;}
 function pkName(g,n){const base=(g.slice(0,60-n.length-3))+' · '+n;let name=base,k=2;while(st.presets.some(p=>p.name===name)){const sfx=' '+k++;name=g.slice(0,60-n.length-3-sfx.length)+' · '+n+sfx;}return name;}
 async function runPkBacktest(i){
  const d=anData(),p=d.pk[i],key=d.g+'|pk'+i,days=st.allDays.filter(x=>x<istDay.format(Date.now())).slice(0,st.an.days||undefined);
  const bt={running:true,done:0,total:days.length,base:{won:0,n:0},mod:{won:0,n:0},baseList:[],modList:[]};st.an.bt[key]=bt;render();
  for(const day of days){
-  try{const a=E.backtestDay(st.S,d.settings,d.settings.filter,day),b=E.backtestDay(st.S,d.settings,p.filter,day,p.excludeTypes);bt.baseList.push(...a.list);bt.modList.push(...b.list);bt.base.won+=a.won;bt.base.n+=a.n;bt.mod.won+=b.won;bt.mod.n+=b.n;}catch{}
+  try{const a=E.backtestDay(st.S,d.settings,d.settings.filter,day),b=E.backtestDay(st.S,btSettings(d.settings,p),p.filter,day,p.excludeTypes);bt.baseList.push(...a.list);bt.modList.push(...b.list);bt.base.won+=a.won;bt.base.n+=a.n;bt.mod.won+=b.won;bt.mod.n+=b.n;}catch{}
   bt.done++;if(bt.done%5===0){render();await new Promise(r=>setTimeout(r,0));}
  }
- bt.running=false;if(p.minTrust!==undefined)bt.note='Trust eşiği geçmiş günlerde uygulanamadığı için testte yok sayıldı';render();
+ bt.running=false;{const n=[];if(p.minTrust!==undefined)n.push('Trust eşiği geçmiş günlerde uygulanamadığı için testte yok sayıldı');if(p.minScore!==d.settings.minScore&&d.settings.minScore===undefined)n.push('mevcut filtrede eşleşme alt sınırı olmadığı için mevcut taraf yalnız tam eşleşen (100) maçları sayar');bt.note=n.join(' · ');}render();
 }
 async function savePackage(i){
  const d=anData(),p=d.pk[i],a=d.settings;
- const {historyFilter}=pkFinal(d,p);
+ const {historyFilter,minScore}=pkFinal(d,p);
  const name=pkName(d.g,p.name);
- const rec={kind:'preset',id:'p-'+uid(),name,createdAt:new Date().toISOString(),filter:p.filter||{rules:[]},historyFilter,minScore:a.minScore,rangeMode:false,supportPercent:a.supportPercent??75,ids:a.ids||[],reference:a.reference||{},couponGroupName:false,...(p.excludeTypes?.length?{excludeTypes:[...p.excludeTypes]}:{}),base:{filter:a.filter||{rules:[]},historyFilter:a.historyFilter,excludeTypes:a.excludeTypes||[]},note:p.name+' paket: '+p.changes.join('; ')+(a.notCarried?.length?' | Aktarılamayan eski ayarlar: '+a.notCarried.join('; '):''),fromGroup:d.g};
+ const rec={kind:'preset',id:'p-'+uid(),name,createdAt:new Date().toISOString(),filter:p.filter||{rules:[]},historyFilter,minScore,rangeMode:false,supportPercent:a.supportPercent??75,ids:a.ids||[],reference:a.reference||{},couponGroupName:false,...(p.excludeTypes?.length?{excludeTypes:[...p.excludeTypes]}:{}),base:{filter:a.filter||{rules:[]},historyFilter:a.historyFilter,excludeTypes:a.excludeTypes||[],minScore:a.minScore},note:p.name+' paket: '+p.changes.join('; ')+(a.notCarried?.length?' | Aktarılamayan eski ayarlar: '+a.notCarried.join('; '):''),fromGroup:d.g};
  await store.put(rec);st.presets.unshift(rec);st.msg=`“${name}” Kayıtlı Filtreler’e kaydedildi. ${a.fromManual?'Eski kuponların':'Eski “'+d.g+'” filtren'} değişmedi.`;
 }
 async function runBacktest(i){
  const d=anData(),s=d.sugg[i],key=d.g+'|'+i,days=st.allDays.filter(x=>x<istDay.format(Date.now())).slice(0,st.an.days||undefined);
  const bt={running:true,done:0,total:days.length,base:{won:0,n:0},mod:{won:0,n:0},baseList:[],modList:[]};st.an.bt[key]=bt;render();
  for(const day of days){
-  try{const a=E.backtestDay(st.S,d.settings,d.settings.filter,day),b=E.backtestDay(st.S,d.settings,s.filter||d.settings.filter,day,s.excludeType?[...(d.settings.excludeTypes||[]),s.excludeType]:undefined);bt.baseList.push(...a.list);bt.modList.push(...b.list);bt.base.won+=a.won;bt.base.n+=a.n;bt.mod.won+=b.won;bt.mod.n+=b.n;}catch{}
+  try{const a=E.backtestDay(st.S,d.settings,d.settings.filter,day),b=E.backtestDay(st.S,btSettings(d.settings,s),s.filter||d.settings.filter,day,s.excludeType?[...(d.settings.excludeTypes||[]),s.excludeType]:undefined);bt.baseList.push(...a.list);bt.modList.push(...b.list);bt.base.won+=a.won;bt.base.n+=a.n;bt.mod.won+=b.won;bt.mod.n+=b.n;}catch{}
   bt.done++;if(bt.done%5===0){render();await new Promise(r=>setTimeout(r,0));}
  }
- bt.running=false;if(d.settings.historyFilter?.minTrust!==undefined)bt.note='Trust eşiği geçmiş günlerde uygulanamadığı için testte yok sayıldı';render();
+ bt.running=false;{const n=[];if(d.settings.historyFilter?.minTrust!==undefined)n.push('Trust eşiği geçmiş günlerde uygulanamadığı için testte yok sayıldı');if(s.kind==='minscore'&&d.settings.minScore===undefined)n.push('mevcut filtrede eşleşme alt sınırı olmadığı için mevcut taraf yalnız tam eşleşen (100) maçları sayar');bt.note=n.join(' · ');}render();
 }
 async function saveSuggestion(i){
  const d=anData(),s=d.sugg[i],a=d.settings;
- const hf=s.kind==='trust'?{scopes:a.historyFilter?.scopes||{},minTrust:s.minTrust}:a.historyFilter;
+ const hf=s.kind==='trust'?{scopes:a.historyFilter?.scopes||{},minTrust:s.minTrust}:s.kind==='hist'?{...(a.historyFilter||{}),scopes:s.historyScopes}:a.historyFilter;
  const name=(d.g+' · öneri').slice(0,52)+' '+(st.presets.filter(p=>p.name.startsWith(d.g+' · öneri')).length+1);
- const rec={kind:'preset',id:'p-'+uid(),name,createdAt:new Date().toISOString(),filter:s.filter||a.filter||{rules:[]},historyFilter:E.validateArchiveHistory(hf),minScore:a.minScore,rangeMode:false,supportPercent:a.supportPercent??75,ids:a.ids||[],reference:a.reference||{},couponGroupName:false,fromGroup:d.g,base:{filter:a.filter||{rules:[]},historyFilter:a.historyFilter,excludeTypes:a.excludeTypes||[]},note:s.text,...(s.kind==='type'||a.excludeTypes?.length?{excludeTypes:[...new Set([...(a.excludeTypes||[]),...(s.kind==='type'?[s.excludeType]:[])])]}:{})};
+ const rec={kind:'preset',id:'p-'+uid(),name,createdAt:new Date().toISOString(),filter:s.filter||a.filter||{rules:[]},historyFilter:E.validateArchiveHistory(hf),minScore:s.kind==='minscore'?s.minScore:a.minScore,rangeMode:false,supportPercent:a.supportPercent??75,ids:a.ids||[],reference:a.reference||{},couponGroupName:false,fromGroup:d.g,base:{filter:a.filter||{rules:[]},historyFilter:a.historyFilter,excludeTypes:a.excludeTypes||[],minScore:a.minScore},note:s.text,...(s.kind==='type'||a.excludeTypes?.length?{excludeTypes:[...new Set([...(a.excludeTypes||[]),...(s.kind==='type'?[s.excludeType]:[])])]}:{})};
  await store.put(rec);st.presets.unshift(rec);st.msg=`“${name}” Kayıtlı Filtreler’e kaydedildi. Eski filtren değişmedi.`;
 }
 async function askClaude(){

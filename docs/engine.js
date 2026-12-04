@@ -904,6 +904,7 @@ export function suggestions(items,settings){
  const trusts=[...new Set(settled.map(i=>i.trust).filter(Number.isInteger))].sort((a,b)=>a-b);let bt=null;
  for(const t of trusts.slice(1)){const kept=settled.filter(i=>Number.isInteger(i.trust)&&i.trust>=t),k=count(kept),rl=(base.n-base.won)-(k.n-k.won);if(rl<1||k.n<2)continue;const w=wl(k.won,k.n);if(w>wBase&&(!bt||w>bt.wAfter))bt={t,after:k,wAfter:w,removedLost:rl,removedWon:base.won-k.won};}
  if(bt)out.push({kind:'trust',text:`En düşük Trust’ı ${bt.t}/10 yap`,before:base,after:bt.after,wBefore:wBase,wAfter:bt.wAfter,removedLost:bt.removedLost,removedWon:bt.removedWon,weak:weakOf(bt.after,bt.removedLost),minTrust:bt.t});
+ out.push(...extraSuggestions(settled,settings,base));
  return out.sort((a,b)=>(a.weak-b.weak)||(b.wAfter-b.wBefore)-(a.wAfter-a.wBefore));
 }
 // Per-leg rule check against a filter (uses the original scorer).
@@ -1001,10 +1002,15 @@ export function suggestionPackages(items,settings){
  for(const k of metricKeysA)if(!used.has(k))for(const op of ['gte','lte'])for(const t of vals(k))cands.push({slot:'a'+k,apply:st=>{st.rules.push({metric:k,op,value:t});},text:`Yeni koşul: ${archiveMetrics[k]} ${op==='gte'?'≥':'≤'} ${trn(t)}`});
  for(const t of [...new Set(settled.map(i=>i.trust).filter(Number.isInteger))].sort((a,b)=>a-b))if(baseTrust===undefined||t>baseTrust)cands.push({slot:'trust',apply:st=>{st.minTrust=t;},text:`En düşük Trust ${t}/10`});
  for(const t of new Set(settled.map(i=>i.type)))cands.push({slot:'type:'+t,apply:st=>{st.types.push(t);},text:`“${typeLabel(t)}” tahminlerini seçme`});
- const keep=(st,i)=>st.rules.every((r,ri)=>ri<rules0.length&&r===rules0[ri]?true:ruleOK(i.values[r.metric],r))&&(st.minTrust===undefined||st.minTrust===baseTrust||(Number.isInteger(i.trust)&&i.trust>=st.minTrust))&&!st.types.includes(i.type);
- const clone=st=>({rules:[...st.rules],minTrust:st.minTrust,types:[...st.types]});
+ const baseMin=settings?.minScore,scopes0=settings?.historyFilter?.scopes||{};
+ for(const t of quant(settled.map(i=>i.score).filter(Number.isFinite),12))if(baseMin===undefined||t>baseMin)cands.push({slot:'minscore',apply:st=>{st.minScore=t;},text:baseMin!==undefined?`En düşük eşleşme puanı ${trn(baseMin)} → ${trn(t)}`:`En düşük eşleşme puanı ekle: ${trn(t)}`});
+ for(const sc of archiveHistoryScopes)for(const m of ['samples','rate','wilson']){const vals=settled.map(i=>i.hist?.[sc]?.[m]).filter(Number.isFinite);const cur=scopes0[sc];
+  for(const t of quant(m==='samples'?vals:vals.map(v=>Math.floor(v)),10)){if(cur&&t<=(cur[m]||0))continue;
+   cands.push({slot:'h:'+sc+':'+m,apply:st=>{const c=st.scopes[sc];st.scopes={...st.scopes,[sc]:c?{...c,[m]:t}:{samples:m==='samples'?t:1,rate:m==='rate'?t:0,wilson:m==='wilson'?t:0}};},text:cur?`“${archiveHistoryLabels[sc]}” ölçütü: ${histMetricLabel[m]} ${histVal(m,cur[m]||0)} → ${histVal(m,t)}`:`“${archiveHistoryLabels[sc]}” ölçütünü ekle: ${histMetricLabel[m]} en az ${histVal(m,t)}`});}}
+ const keep=(st,i)=>(st.minScore===baseMin||!Number.isFinite(i.score)||i.score>=st.minScore)&&archiveHistoryScopes.every(sc=>st.scopes[sc]===scopes0[sc]||histPass(i.hist?.[sc],st.scopes[sc]))&&st.rules.every((r,ri)=>ri<rules0.length&&r===rules0[ri]?true:ruleOK(i.values[r.metric],r))&&(st.minTrust===undefined||st.minTrust===baseTrust||(Number.isInteger(i.trust)&&i.trust>=st.minTrust))&&!st.types.includes(i.type);
+ const clone=st=>({rules:[...st.rules],minTrust:st.minTrust,types:[...st.types],minScore:st.minScore,scopes:{...st.scopes}});
  const make=(minWonShare,name,desc)=>{
-  let st={rules:[...rules0],minTrust:baseTrust,types:[...baseTypes]},cur=count(settled),texts=[],slots=new Set();
+  let st={rules:[...rules0],minTrust:baseTrust,types:[...baseTypes],minScore:baseMin,scopes:{...scopes0}},cur=count(settled),texts=[],slots=new Set();
   for(let step=0;step<6;step++){
    let best=null;
    for(const c of cands){if(slots.has(c.slot))continue;const nx=clone(st);c.apply(nx);const kept=settled.filter(i=>keep(nx,i)),k=count(kept);
@@ -1019,7 +1025,7 @@ export function suggestionPackages(items,settings){
   const removedLost=(base.n-base.won)-(cur.n-cur.won),removedWon=base.won-cur.won;
   const newFilter={...filter,rules:st.rules};
   return {name,desc,changes:texts,before:base,after:cur,wBefore:wl(base.won,base.n),wAfter:wl(cur.won,cur.n),removedLost,removedWon,weak:base.n<20||cur.n<10||removedLost<2,
-   filter:validateArchiveFilter(newFilter)?newFilter:filter,minTrust:st.minTrust,excludeTypes:st.types,trustChanged:st.minTrust!==baseTrust,typesChanged:st.types.length!==baseTypes.length};
+   filter:validateArchiveFilter(newFilter)?newFilter:filter,minTrust:st.minTrust,excludeTypes:st.types,minScore:st.minScore,historyScopes:st.scopes,trustChanged:st.minTrust!==baseTrust,typesChanged:st.types.length!==baseTypes.length};
  };
  const a=make(0.85,'Dengeli','Tutanların çoğunu korur, en belirgin zayıf noktaları eler.');
  const b=make(0.6,'Sıkı','Daha az ama daha seçici tahmin; tutan bazı maçları da kaybedebilirsin.');
@@ -1047,8 +1053,12 @@ export function splitByChange(items,settings,change){
  const orig=new Set(rules0.map(sig)),rules=(change.filter?.rules||rules0).filter(r=>!orig.has(sig(r)));
  const baseTrust=settings?.historyFilter?.minTrust,minTrust=change.minTrust!==undefined&&change.minTrust!==baseTrust?change.minTrust:undefined;
  const baseT=new Set(cleanTypes(settings?.excludeTypes)),types=new Set([...(change.excludeTypes||[])].filter(t=>!baseT.has(t)));
+ const baseMin=settings?.minScore,minScore=change.minScore!==undefined&&change.minScore!==baseMin?change.minScore:undefined;
+ const sc0=settings?.historyFilter?.scopes||{},scN=change.historyScopes||sc0,chg=archiveHistoryScopes.filter(sc=>scN[sc]&&JSON.stringify(scN[sc])!==JSON.stringify(sc0[sc]));
  const kept=[],removed=[];
  for(const i of items){if(i.status==='pending')continue;const why=[];
+  if(minScore!==undefined&&Number.isFinite(i.score)&&i.score<minScore)why.push(`Eşleşme ${trn(i.score)} (en az ${trn(minScore)} isteniyor)`);
+  for(const sc of chg){const h=i.hist?.[sc],th=scN[sc];if(!histPass(h,th))why.push(h?`${archiveHistoryLabels[sc]}: ${h.samples} kayıt · %${trn(h.rate)} · Wilson %${trn(h.wilson)} (istenen: en az ${th.samples} kayıt · başarı %${trn(th.rate||0)} · Wilson %${trn(th.wilson||0)})`:`${archiveHistoryLabels[sc]}: kayıt yok`);}
   for(const r of rules){const v=i.values[r.metric];if(!ruleOK(v,r))why.push(`${archiveMetrics[r.metric]} ${Number.isFinite(v)?trn(v):'yok'} (${r.op==='between'?trn(r.value)+'–'+trn(r.max):(r.op==='gte'?'≥ ':'≤ ')+trn(r.value)} isteniyor)`);}
   if(minTrust!==undefined&&!(Number.isInteger(i.trust)&&i.trust>=minTrust))why.push(`Trust ${i.trust??'yok'} (en az ${minTrust} isteniyor)`);
   if(types.has(i.type))why.push(`${i.label} kapalı`);
@@ -1183,5 +1193,40 @@ export function dailyItems(S,docs,mode){
    if(mode==='all'&&status!=='pending'&&Number.isInteger(res.home)&&Number.isInteger(res.away))for(const o of leg.others||[]){let c=null;try{c=evaluateFootPick(o.market,o.predicted,res.home,res.away);}catch{}if(c===null)continue;
     out.push({...base,leg:{...leg,selection:o},status:c?'won':'lost',trust:o.trust??null,type:o.market+'/'+o.predicted,label:o.label,score:o.fit??leg.score??null,first:false});}
   }}
+ return out;
+}
+
+// ---- History criteria and minimum fit score as suggestion targets ----
+export function itemHistory(S,i){
+ if(!S._hl)S._hl=createHistoryLookup(S.history,Date.now());if(!S._hc)S._hc=new Map();
+ const sel=i.leg?.selection||{},k=(i.leg?.fixture?.url||'')+'|'+(i.leg?.fixture?.date||'')+'|'+i.type;
+ if(S._hc.has(k))return S._hc.get(k);
+ const o={};
+ for(const sc of archiveHistoryScopes){let h;try{h=S._hl(i.leg.fixture,{market:sel.market,predicted:String(sel.predicted)},sc);}catch{h=null;}
+  o[sc]=h&&h.samples&&h.leagueKnown!==false?{samples:h.samples,rate:Math.round(h.correct/h.samples*10000)/100,wilson:Math.round(wilson(h.correct,h.samples)*10000)/100}:null;}
+ S._hc.set(k,o);return o;
+}
+export const histMetricLabel={samples:'kayıt sayısı',rate:'başarı',wilson:'Wilson alt sınırı'};
+function histPass(h,th){return !!h&&h.samples>=(th.samples||0)&&h.rate>=(th.rate||0)&&h.wilson>=(th.wilson||0);}
+function histVal(m,v){return m==='samples'?String(v):'%'+trn(v);}
+function nice(v){return v>100?Math.floor(v/Math.pow(10,Math.floor(Math.log10(v))-1))*Math.pow(10,Math.floor(Math.log10(v))-1):Math.floor(v);}
+function quant(vals,n=16){vals=vals.map(nice);const v=[...new Set(vals)].sort((a,b)=>a-b);if(v.length<=n)return v;return [...new Set(Array.from({length:n},(_,j)=>v[Math.round(j*(v.length-1)/(n-1))]))];}
+function bestKeep(settled,base,pass){const kept=settled.filter(pass),k=count(kept),rl=(base.n-base.won)-(k.n-k.won);if(rl<1||k.n<2)return null;return {kept,k,rl,w:wl(k.won,k.n)};}
+export function extraSuggestions(settled,settings,base){
+ const out=[],wBase=wl(base.won,base.n),m0=settings?.minScore;
+ // minimum fit score
+ let best=null;for(const t of quant(settled.map(i=>i.score).filter(Number.isFinite))){if(m0!==undefined&&t<=m0)continue;const b=bestKeep(settled,base,i=>!Number.isFinite(i.score)||i.score>=t);if(b&&b.w>wBase&&(!best||b.w>best.w))best={...b,t};}
+ if(best)out.push({kind:'minscore',text:m0!==undefined?`En düşük eşleşme puanını ${trn(m0)} → ${trn(best.t)} yap`:`En düşük eşleşme puanı ekle: ${trn(best.t)}`,before:base,after:best.k,wBefore:wBase,wAfter:best.w,removedLost:best.rl,removedWon:base.won-best.k.won,weak:weakOf(best.k,best.rl),minScore:best.t});
+ // history criteria
+ const scopes0=settings?.historyFilter?.scopes||{},cands=[];
+ for(const sc of archiveHistoryScopes){const cur=scopes0[sc];let bs=null;
+  for(const m of ['samples','rate','wilson']){const vals=settled.map(i=>i.hist?.[sc]?.[m]).filter(Number.isFinite);
+   for(const t of quant(m==='samples'?vals:vals.map(v=>Math.floor(v)))){if(cur&&t<=(cur[m]||0))continue;
+    const th=cur?{...cur,[m]:t}:{samples:m==='samples'?t:1,rate:m==='rate'?t:0,wilson:m==='wilson'?t:0};
+    const b=bestKeep(settled,base,i=>histPass(i.hist?.[sc],th));if(b&&b.w>wBase&&(!bs||b.w>bs.w))bs={...b,th,m,t};}}
+  if(bs)cands.push({sc,cur,...bs});}
+ cands.sort((a,b)=>b.w-a.w);
+ for(const c of cands.slice(0,3)){const scopes={...scopes0,[c.sc]:c.th},lab=archiveHistoryLabels[c.sc];
+  out.push({kind:'hist',scope:c.sc,text:c.cur?`“${lab}” ölçütü: ${histMetricLabel[c.m]} ${histVal(c.m,c.cur[c.m]||0)} → ${histVal(c.m,c.t)} yap`:`“${lab}” ölçütünü ekle: ${histMetricLabel[c.m]} en az ${histVal(c.m,c.t)}`,before:base,after:c.k,wBefore:wBase,wAfter:c.w,removedLost:c.rl,removedWon:base.won-c.k.won,weak:weakOf(c.k,c.rl),historyScopes:scopes});}
  return out;
 }
