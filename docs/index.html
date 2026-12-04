@@ -200,6 +200,7 @@ table.cmp{width:100%;border-collapse:collapse;font-size:13px;min-width:540px}tab
 details.legx{border-top:1px solid var(--line);padding:6px 0}details.legx summary{cursor:pointer;min-height:40px;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
 .aitext{white-space:pre-wrap;font-size:15px;line-height:1.55;margin:10px 0;padding:0}.aitext:not(:empty){background:var(--acc-soft);border-radius:12px;padding:12px}
 @media(max-width:420px){nav.tabs button{font-size:11px}}
+.daypop .chips{gap:5px}.daypop .chip{min-height:36px;padding:5px 10px}.daypop .dayhead{margin:10px 0 4px;font-size:16px}
 .ver{display:inline-block;font-weight:700;border:1px solid var(--line2);border-radius:999px;padding:1px 8px;margin-right:6px}
 </style>
 </head>
@@ -219,7 +220,7 @@ details.legx{border-top:1px solid var(--line);padding:6px 0}details.legx summary
  <button data-tab="analysis"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Kupon Analizi</button>
 </nav>
 <main class="wrap" id="app"><div class="loading"><p>FootInsights arşivi yükleniyor…</p><div class="bar"><i id="pbar"></i></div><p class="micro" id="ptext"></p></div></main>
-<footer class="wrap"><span class="ver">v8</span>3 Aralık 2026 · Veri: <a href="https://footinsights.com/predictions/">FootInsights</a> tahminleri ve <a href="https://footinsights.com/data/">geçmiş CSV</a> (CC BY 4.0). Hesaplamalar TheTipsFootball f828546 kaynağındaki formüllerle yapılır. Eşleşme puanı kazanma olasılığı değildir.</footer>
+<footer class="wrap"><span class="ver">v9</span>3 Aralık 2026 · Veri: <a href="https://footinsights.com/predictions/">FootInsights</a> tahminleri ve <a href="https://footinsights.com/data/">geçmiş CSV</a> (CC BY 4.0). Hesaplamalar TheTipsFootball f828546 kaynağındaki formüllerle yapılır. Eşleşme puanı kazanma olasılığı değildir.</footer>
 <script type="module">
 import * as E from './engine.js';
 {
@@ -479,8 +480,9 @@ function viewFilter(){
  for(const f of vis){const k=istDay.format(new Date(f.date));(groups.get(k)||groups.set(k,[]).get(k)).push(f);}
  const minimum=ex.examples.length?E.archiveSupportMinimum(ex.examples.length,+ex.support||75):0;
  let h=`<section class="card"><div class="step"><span class="n">1</span><div><h2>Örnek maçları seç</h2><p>Benzerini aradığın sonuçlanmış maçları işaretle. Ortak koşullar bu örneklerden çıkarılır.</p></div></div>
- <div class="days" data-keep="days" role="group" aria-label="Arşiv günleri">${st.allDays.slice(0,21).map(d=>`<button class="chip" aria-pressed="${ex.days.includes(d)}" data-act="day" data-v="${d}"><small>${esc(fmt(d+'T12:00:00+03:00',{weekday:'short'}))}</small>${esc(fmt(d+'T12:00:00+03:00',{day:'numeric',month:'short'}))}</button>`).join('')}</div>
- <div class="row" style="margin:6px 0"><label class="f" style="flex:1 1 180px">Daha eski bir gün ekle (son 90 gün)<select data-ch="addday"><option value="">Gün seç…</option>${st.allDays.filter(d=>!ex.days.includes(d)).map(d=>`<option value="${d}">${esc(dayName(d))}</option>`).join('')}</select></label></div>
+ <div class="days" data-keep="days" role="group" aria-label="Arşiv günleri">${st.allDays.map(d=>`<button class="chip" aria-pressed="${ex.days.includes(d)}" data-act="day" data-v="${d}"><small>${esc(fmt(d+'T12:00:00+03:00',{weekday:'short'}))}</small>${esc(fmt(d+'T12:00:00+03:00',{day:'numeric',month:'short'}))}</button>`).join('')}</div>
+ <div class="row" style="margin:8px 0"><button class="btn" data-act="daypop" aria-expanded="${!!st.dayPop}">Gün listesi · ${ex.days.length} gün seçili ${st.dayPop?'▴':'▾'}</button>${ex.days.length>1?'<button class="btn" data-act="dayclear">Seçili günleri temizle</button>':''}</div>
+ ${st.dayPop?`<div class="pop daypop"><div class="res-h"><b>Günleri seç</b><button class="btn pri" data-act="daypop">Tamam</button></div><div class="row" style="margin:8px 0"><button class="btn" data-act="dayrange" data-v="7">Son 7 gün</button><button class="btn" data-act="dayrange" data-v="14">Son 14 gün</button><button class="btn" data-act="dayrange" data-v="30">Son 30 gün</button></div>${(()=>{const m=new Map();for(const d of st.allDays){const k=fmt(d+'T12:00:00+03:00',{month:'long',year:'numeric'});if(!m.has(k))m.set(k,[]);m.get(k).push(d);}return [...m.entries()].map(([k,ds])=>`<div class="dayhead">${esc(k)}</div><div class="chips">${ds.map(d=>`<button class="chip" aria-pressed="${ex.days.includes(d)}" data-act="day" data-v="${d}">${esc(fmt(d+'T12:00:00+03:00',{day:'numeric',weekday:'short'}))}</button>`).join('')}</div>`).join('');})()}<div class="row" style="margin-top:10px"><button class="btn pri" data-act="daypop">Tamam</button><span class="micro">Birden fazla gün seçebilirsin; liste “Tamam” deyince kapanır.</span></div></div>`:''}
  <details class="box" data-d="bestf"${od('bestf',false)}><summary>Best Tip türüne göre süz ${ex.best.length?'· '+ex.best.length:''}</summary><div class="chips" style="padding-bottom:12px">${E.manualPredictionTypes.map(t=>{const [m,p]=t.split('/');return `<button class="chip" aria-pressed="${ex.best.includes(t)}" data-act="best" data-v="${t}">${esc(E.footPredictionLabel(m,p))}</button>`;}).join('')}</div></details>
  <label class="check"><input type="checkbox" data-ch="onlywon"${ex.onlyWon?' checked':''}>Sadece Best Tip’i tutan maçlar</label>
  <div class="row"><span class="micro">${vis.length} maç gösteriliyor · <b>${ex.sel.size}</b> seçili</span><button class="btn" data-act="selvis">${vis.length&&vis.every(f=>ex.sel.has(f.id))?'Görünenleri bırak':'Görünenlerin hepsini seç'}</button>${ex.sel.size?'<button class="btn" data-act="selclear">Seçimi temizle</button>':''}</div>`;
@@ -590,7 +592,7 @@ function couponSheet(){
  return h+`</div></div>`;
 }
 
-const VERSION='v8',VERSION_DATE='3 Aralık 2026';
+const VERSION='v9',VERSION_DATE='3 Aralık 2026';
 const icons={filter:'<path d="M4 5h16l-6 7v6l-4 2v-8z"/>',presets:'<path d="M6 3h12v18l-6-4-6 4z"/>',analysis:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',coupons:'<path d="M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4z"/><path d="M9 7v10" stroke-dasharray="2 2"/>'};
 function banner(){
  const t=st.tab,cnt=k=>st.coupons.filter(c=>(c.result?.status||'pending')===k).length;
@@ -704,6 +706,7 @@ document.addEventListener('click',e=>{
   best(){const v=t.dataset.v,b=st.ex.best;st.ex.best=b.includes(v)?b.filter(x=>x!==v):[...b,v];},
   selvis(){const vis=visibleExamples(),all=vis.length&&vis.every(f=>st.ex.sel.has(f.id));for(const f of vis)all?st.ex.sel.delete(f.id):st.ex.sel.add(f.id);},
   selclear(){st.ex.sel.clear();},
+  daypop(){st.dayPop=!st.dayPop;},dayclear(){st.ex.days=[st.ex.days[0]];loadExamples();},dayrange(){st.ex.days=st.allDays.slice(1,+t.dataset.v+1);loadExamples();},
   derive(){const d=E.deriveFromExamples(st.S,[...st.ex.sel],+st.ex.support);st.ex.sug=d.suggestions;st.ex.bestCount=d.bestCount;st.ex.examples=d.examples;if(!d.suggestions.length)st.err='Seçilen maçlarda ortak koşul önermek için yeterli maç öncesi veri yok.';},
   'dr-add'(){addRule(st.draft.rules);},'dr-rm'(){st.draft.rules.splice(+t.dataset.i,1);},
   'pr-add'(){addRule(st.pEdit.rules);},'pr-rm'(){st.pEdit.rules.splice(+t.dataset.i,1);},
