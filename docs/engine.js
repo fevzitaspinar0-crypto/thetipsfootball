@@ -913,11 +913,11 @@ export function legChecks(item,filter,reference){
 export function backtestDay(S,settings,filter,day,excludeTypes){
  const hf=settings.historyFilter?{scopes:settings.historyFilter.scopes||{}}:undefined;
  const preset={name:'test',filter,historyFilter:hf&&Object.keys(hf.scopes).length?hf:undefined,minScore:settings.minScore,rangeMode:false,supportPercent:settings.supportPercent,ids:settings.ids||[],reference:settings.reference||{},excludeTypes:excludeTypes??settings.excludeTypes};
- if(!validateArchiveFilter(filter)&&!preset.historyFilter)return {won:0,n:0};
- const r=archiveSearch(S,{analysisDate:day},preset);let won=0,n=0;
+ if(!validateArchiveFilter(filter)&&!preset.historyFilter)return {won:0,n:0,list:[]};
+ const r=archiveSearch(S,{analysisDate:day},preset);let won=0,n=0;const list=[];
  const need=settings.minScore??100;
- for(const m of r.matches){if(m.fit.score<need)continue;const p=(m.selections||[]).find(s=>s.outcome&&!s.locked);if(!p)continue;n++;if(p.outcome.correct)won++;}
- return {won,n};
+ for(const m of r.matches){if(m.fit.score<need)continue;const p=(m.selections||[]).find(s=>s.outcome&&!s.locked);if(!p)continue;n++;if(p.outcome.correct)won++;list.push({id:m.id,home:m.home,away:m.away,date:m.date,league:m.league,url:m.url,label:p.label,fit:m.fit.score,score:p.outcome.score,correct:p.outcome.correct});}
+ return {won,n,list};
 }
 
 // ---------- v10: all archive days, shown-tip and outcome filters for example matches ----------
@@ -1033,4 +1033,20 @@ export function lockedSummary(items){
   for(const t of lockedOutcomes(i.leg,i.res)){const k=(i.coupon.id||'')+'|'+i.leg.fixture.url+'|'+t.market+'/'+t.predicted;if(seen.has(k))continue;seen.add(k);n++;if(t.correct)won++;
    const b=by.get(t.label)||{label:t.label,won:0,n:0};b.n++;if(t.correct)b.won++;by.set(t.label,b);}}
  return {won,n,types:[...by.values()].sort((a,b)=>b.n-a.n)};
+}
+
+// Split the user's settled tips into kept / removed for a changed setup, with reasons.
+export function splitByChange(items,settings,change){
+ const rules0=settings?.filter?.rules||[],sig=r=>JSON.stringify([r.metric,r.op,r.value,r.max]);
+ const orig=new Set(rules0.map(sig)),rules=(change.filter?.rules||rules0).filter(r=>!orig.has(sig(r)));
+ const baseTrust=settings?.historyFilter?.minTrust,minTrust=change.minTrust!==undefined&&change.minTrust!==baseTrust?change.minTrust:undefined;
+ const baseT=new Set(cleanTypes(settings?.excludeTypes)),types=new Set([...(change.excludeTypes||[])].filter(t=>!baseT.has(t)));
+ const kept=[],removed=[];
+ for(const i of items){if(i.status==='pending')continue;const why=[];
+  for(const r of rules){const v=i.values[r.metric];if(!ruleOK(v,r))why.push(`${archiveMetrics[r.metric]} ${Number.isFinite(v)?trn(v):'yok'} (${r.op==='between'?trn(r.value)+'–'+trn(r.max):(r.op==='gte'?'≥ ':'≤ ')+trn(r.value)} isteniyor)`);}
+  if(minTrust!==undefined&&!(Number.isInteger(i.trust)&&i.trust>=minTrust))why.push(`Trust ${i.trust??'yok'} (en az ${minTrust} isteniyor)`);
+  if(types.has(i.type))why.push(`${i.label} kapalı`);
+  (why.length?removed:kept).push(why.length?{item:i,why}:{item:i});}
+ const byDate=(a,b)=>b.item.leg.fixture.date.localeCompare(a.item.leg.fixture.date);
+ return {kept:kept.sort(byDate),removed:removed.sort(byDate)};
 }
