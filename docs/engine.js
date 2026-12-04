@@ -1068,3 +1068,63 @@ export function manualToArchive(analysis){
  if(st.teamStats?.enabled)not.push('Takım istatistikleri puanı');
  return {historyFilter,notCarried:not};
 }
+
+// ---- Filter "karne" (profile) from the user's settled coupons only, and automatic pick ----
+const pctS=(w,n)=>n?Math.round(w/n*100):0;
+const fitBucket=s=>!Number.isFinite(s)?null:s>=100?'100':s>=90?'90–99':s>=75?'75–89':'75 altı';
+const trustBucket=t=>!Number.isInteger(t)?null:t>=9?'9–10':t<=5?'0–5':String(t);
+export function filterProfile(S,coupons){
+ const items=analysisLegs(S,coupons).filter(i=>i.status!=='pending');
+ const n=items.length,won=items.filter(i=>i.status==='won').length;
+ const grp=(fn)=>{const m=new Map();for(const i of items){const k=fn(i);if(k===null||k===undefined)continue;const b=m.get(k)||{key:k,won:0,n:0};b.n++;if(i.status==='won')b.won++;m.set(k,b);}return m;};
+ const byType=grp(i=>i.type),byFit=grp(i=>fitBucket(i.score)),byTrust=grp(i=>trustBucket(i.trust));
+ // tips per match inside one coupon
+ const perMatch=new Map();for(const i of items){const k=(i.coupon.id||'')+'|'+i.leg.fixture.url;(perMatch.get(k)||perMatch.set(k,[]).get(k)).push(i);}
+ const one={won:0,n:0},two={won:0,n:0,allWon:0,matches:0};
+ for(const arr of perMatch.values()){const t=arr.length===1?one:two;for(const i of arr){t.n++;if(i.status==='won')t.won++;}if(arr.length>1){two.matches++;if(arr.every(i=>i.status==='won'))two.allWon++;}}
+ // finished matches (unique) and their scores
+ const fx=new Map();for(const i of items){const r=i.res;if(r&&Number.isInteger(r.home)&&Number.isInteger(r.away))fx.set(i.leg.fixture.url,{home:r.home,away:r.away});}
+ const scores=[...fx.values()],m=scores.length,tg=scores.map(s=>s.home+s.away);
+ const goals={matches:m,avg:m?r2(tg.reduce((a,b)=>a+b,0)/m):0,over15:tg.filter(g=>g>=2).length,over25:tg.filter(g=>g>=3).length,btts:scores.filter(s=>s.home>0&&s.away>0).length,home:scores.filter(s=>s.home>s.away).length,draw:scores.filter(s=>s.home===s.away).length,away:scores.filter(s=>s.home<s.away).length};
+ return {n,won,rate:pctS(won,n),byType,byFit,byTrust,one,two,scores,goals,weak:n<20,enough:n>=10};
+}
+function smooth(w,n,base,k=3){return (w+base*k)/(n+k);}
+export function tipEstimate(P,pick,fit){
+ const base=(P.won+1)/(P.n+2),type=pick.market+'/'+pick.predicted,parts=[];
+ const t=P.byType.get(type)||{won:0,n:0};parts.push({w:.35,p:smooth(t.won,t.n,base),txt:t.n?`bu türde ${t.won}/${t.n} tuttu`:'bu tür kuponlarında hiç yok'});
+ if(P.scores.length){let w=0;for(const s of P.scores){try{if(evaluateFootPick(pick.market,pick.predicted,s.home,s.away))w++;}catch{}}parts.push({w:.30,p:smooth(w,P.scores.length,base),txt:`filtrenin biten maçlarında ${w}/${P.scores.length} tutardı`});}
+ const fb=fitBucket(fit);if(fb){const b=P.byFit.get(fb)||{won:0,n:0};parts.push({w:.20,p:smooth(b.won,b.n,base),txt:`eşleşme ${trn(fit)} (${fb} puanlılar ${b.won}/${b.n})`});}
+ const tb=trustBucket(pick.trust);if(tb){const b=P.byTrust.get(tb)||{won:0,n:0};parts.push({w:.15,p:smooth(b.won,b.n,base),txt:`Trust ${pick.trust} (Trust ${tb}: ${b.won}/${b.n})`});}
+ const W=parts.reduce((a,x)=>a+x.w,0),p=parts.reduce((a,x)=>a+x.w*x.p,0)/W;
+ return {p:Math.round(p*1000)/10,parts};
+}
+export function profileSummary(P){
+ const types=[...P.byType.values()].filter(b=>b.n>=2).sort((a,b)=>b.won/b.n-a.won/a.n||b.n-a.n);
+ const lines=[`Karne: ${P.n} sonuçlanmış tahmin, ${P.won} tuttu (%${P.rate}).`];
+ if(types.length)lines.push('Türler: '+types.slice(0,4).map(b=>`${typeLabel(b.key)} ${b.won}/${b.n}`).join(' · ')+'.');
+ const fits=['100','90–99','75–89','75 altı'].map(k=>P.byFit.get(k)).filter(Boolean);if(fits.length)lines.push('Eşleşme puanı: '+fits.map(b=>`${b.key}: ${b.won}/${b.n}`).join(' · ')+'.');
+ const tr=['9–10','8','7','6','0–5'].map(k=>P.byTrust.get(k)).filter(Boolean);if(tr.length)lines.push('Trust: '+tr.map(b=>`${b.key}: ${b.won}/${b.n}`).join(' · ')+'.');
+ if(P.two.n)lines.push(`Maç başına 1 tahmin: ${P.one.won}/${P.one.n} (%${pctS(P.one.won,P.one.n)}) · 2+ tahmin: ${P.two.won}/${P.two.n} (%${pctS(P.two.won,P.two.n)}), ikisi birden tutan maç ${P.two.allWon}/${P.two.matches}.`);
+ else lines.push(`Bu filtrede maç başına hep 1 tahmin seçilmiş (${P.one.won}/${P.one.n}).`);
+ const g=P.goals;if(g.matches)lines.push(`Biten ${g.matches} maçta ortalama ${trn(g.avg)} gol · 2+ gol %${pctS(g.over15,g.matches)} · 3+ gol %${pctS(g.over25,g.matches)} · KG %${pctS(g.btts,g.matches)} · ev/beraberlik/deplasman ${g.home}/${g.draw}/${g.away}.`);
+ if(P.weak)lines.push('Kanıt az: 20’den az sonuçlanmış tahmin var; seçimler dikkatli değerlendirilmeli.');
+ return lines;
+}
+// result: archiveSearch result; returns picks per match id with reasons
+export function autoPick(P,result,count){
+ const listed=new Map(result.listMatches.map(m=>[m.id,m]));
+ const k=p=>p.market+'/'+p.predicted;
+ const twoOK=P.two.n>=3&&pctS(P.two.won,P.two.n)>=pctS(P.one.won,P.one.n)-2;
+ const cands=[];
+ for(const m of result.matches){if(!listed.has(m.id))continue;
+  const opts=(m.couponPicks??m.selections).filter(p=>!p.locked&&listed.get(m.id).couponPicks?.some(q=>k(q)===k(p))||(!p.locked&&!listed.get(m.id).couponPicks&&k(p)===k(listed.get(m.id).firstPick)));
+  const est=opts.map(p=>({pick:p,key:k(p),fit:p.conditionFit?.score??m.fit.score,...tipEstimate(P,p,p.conditionFit?.score??m.fit.score)})).sort((a,b)=>b.p-a.p||b.fit-a.fit||(b.pick.trust??-1)-(a.pick.trust??-1));
+  if(est.length)cands.push({m,est});}
+ cands.sort((a,b)=>b.est[0].p-a.est[0].p||b.m.fit.score-a.m.fit.score);
+ const chosen=cands.slice(0,Math.max(1,count)),picks={},reasons={};
+ for(const c of chosen){const sel=[c.est[0]];
+  const s2=c.est[1];if(twoOK&&s2&&s2.p>=75&&s2.p>=c.est[0].p-6)sel.push(s2);
+  picks[c.m.id]=sel.map(x=>x.key);
+  sel.forEach((x,i)=>{reasons[c.m.id+'|'+x.key]=`Tahmini başarı %${trn(x.p)} — ${x.parts.map(q=>q.txt).join(' · ')}${i===1?' · karnede 2 tahminli maçlar da başarılı olduğu için ikinci tahmin eklendi':''}`;});}
+ return {picks,reasons,available:cands.length,count:chosen.length,twoOK};
+}
