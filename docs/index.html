@@ -226,7 +226,7 @@ body[data-tab=coupons] .ticket .top small.rate{color:inherit;text-decoration:und
  <button data-tab="analysis"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Kupon Analizi</button>
 </nav>
 <main class="wrap" id="app"><div class="loading"><p>FootInsights arşivi yükleniyor…</p><div class="bar"><i id="pbar"></i></div><p class="micro" id="ptext"></p></div></main>
-<footer class="wrap"><span class="ver">v13</span>3 Aralık 2026 · Veri: <a href="https://footinsights.com/predictions/">FootInsights</a> tahminleri ve <a href="https://footinsights.com/data/">geçmiş CSV</a> (CC BY 4.0). Hesaplamalar TheTipsFootball f828546 kaynağındaki formüllerle yapılır. Eşleşme puanı kazanma olasılığı değildir.</footer>
+<footer class="wrap"><span class="ver">v14</span>3 Aralık 2026 · Veri: <a href="https://footinsights.com/predictions/">FootInsights</a> tahminleri ve <a href="https://footinsights.com/data/">geçmiş CSV</a> (CC BY 4.0). Hesaplamalar TheTipsFootball f828546 kaynağındaki formüllerle yapılır. Eşleşme puanı kazanma olasılığı değildir.</footer>
 <script>
 // Kupon paylaşım görseli: 1080 px genişlikte PNG, üç tasarım. Yalnız Canvas 2D; uygulamada ve testte aynı kod.
 // data: {app, title, dateLabel, savedLabel, status:'won'|'lost'|'pending', won, lost, pending, legs:[{home,away,league,time,label,trust,score,status,manual}]}
@@ -272,8 +272,10 @@ function ticket(d){
   let chipX=cx+PAD;const chip=(t,bg,fg)=>{x.font=F(800,24);const tw=x.measureText(t).width+26;x.fillStyle=bg;rr(x,chipX,y+156,tw,40,10);x.fill();x.fillStyle=fg;x.fillText(t,chipX+13,y+184);chipX+=tw+12;};
   if(Number.isInteger(l.trust))chip('Trust '+l.trust+'/10','#ffd21f','#221a00');
   if(Number.isFinite(l.fit))chip('Eşleşme '+(Math.round(l.fit*100)/100).toLocaleString('tr-TR')+'/100','#e3f3ea','#0b5a3c');
-  x.textAlign='right';x.font=F(900,58);x.fillStyle='#0f1f18';x.fillText(scoreText(l),cx+cw-PAD,y+96);
-  x.font='italic '+F(800,32);x.fillStyle=col;x.fillText(l.status==='won'?'Tuttu':l.status==='lost'?'Tutmadı':'Bekliyor',cx+cw-PAD,y+144);x.textAlign='left';
+  const bw=212,bh=rowH-56,bx=cx+cw-PAD-bw,by=y+28,soft=l.status==='won'?'#e3f5ea':l.status==='lost'?'#fde9e6':'#fff6cc';
+  x.fillStyle=soft;rr(x,bx,by,bw,bh,22);x.fill();x.strokeStyle=col;x.globalAlpha=.35;x.lineWidth=3;rr(x,bx,by,bw,bh,22);x.stroke();x.globalAlpha=1;
+  x.textAlign='center';x.font=F(900,56);x.fillStyle='#0f1f18';x.fillText(scoreText(l),bx+bw/2,by+bh/2+8);
+  x.font='italic '+F(800,30);x.fillStyle=col;x.fillText(l.status==='won'?'Tuttu':l.status==='lost'?'Tutmadı':'Bekliyor',bx+bw/2,by+bh-22);x.textAlign='left';
   y+=rowH;
  });
  return c;
@@ -731,7 +733,7 @@ function couponSheet(){
  return h+`</div></div>`;
 }
 
-const VERSION='v13',VERSION_DATE='3 Aralık 2026';
+const VERSION='v14',VERSION_DATE='3 Aralık 2026';
 const icons={filter:'<path d="M4 5h16l-6 7v6l-4 2v-8z"/>',presets:'<path d="M6 3h12v18l-6-4-6 4z"/>',analysis:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',coupons:'<path d="M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4z"/><path d="M9 7v10" stroke-dasharray="2 2"/>'};
 function banner(){
  const t=st.tab,cnt=k=>st.coupons.filter(c=>(c.result?.status||'pending')===k).length;
