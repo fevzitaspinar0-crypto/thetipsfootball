@@ -647,9 +647,13 @@ export function cleanTypes(v){return Array.isArray(v)?[...new Set(v.filter(x=>ty
 export function typeLabel(k){const [m,p]=String(k).split('/');try{return footPredictionLabel(m,p);}catch{return k;}}
 function lockAwareList(matches,excl){
  const k=p=>p.market+'/'+p.predicted;
- return matches.flatMap(f=>{const m=archiveListMatch(f);if(!excl.size)return [m];
+ return matches.flatMap(f=>{const m=archiveListMatch(f);
+  // rank = position in the tip list as the app shows it (1 = first)
+  const order=(f.couponPicks??f.selections??[]).map(k),rk=p=>{const i=order.indexOf(k(p));return i>=0?i+1:undefined;};
+  if(m.couponPicks)m.couponPicks=m.couponPicks.map(p=>({...p,rank:rk(p)}));if(m.firstPick)m.firstPick={...m.firstPick,rank:rk(m.firstPick)};
+  if(!excl.size)return [m];
   const locked=(m.couponPicks||[]).filter(p=>excl.has(k(p))).map(({market,predicted,label})=>({market,predicted,label}));
-  if(m.firstPick&&excl.has(k(m.firstPick))){const alt=(m.couponPicks||[]).find(p=>!excl.has(k(p)));if(!alt)return [];m.firstPick={market:alt.market,predicted:alt.predicted,label:alt.label,trust:alt.trust};}
+  if(m.firstPick&&excl.has(k(m.firstPick))){const alt=(m.couponPicks||[]).find(p=>!excl.has(k(p)));if(!alt)return [];m.firstPick={market:alt.market,predicted:alt.predicted,label:alt.label,trust:alt.trust,rank:alt.rank};}
   if(m.couponPicks)m.couponPicks=m.couponPicks.filter(p=>!excl.has(k(p)));
   return [{...m,...(locked.length?{lockedTips:locked}:{})}];});
 }
@@ -1132,7 +1136,8 @@ export function autoPick(P,result,count,A,firstOnly){
  for(const c of chosen){const sel=[c.est[0]];
   const s2=c.est[1];if(twoOK&&s2&&s2.p>=75&&s2.p>=c.est[0].p-6)sel.push(s2);
   picks[c.m.id]=sel.map(x=>x.key);
-  sel.forEach((x,i)=>{reasons[c.m.id+'|'+x.key]=`Tahmini başarı %${trn(x.p)} — ${x.parts.map(q=>q.txt).join(' · ')}${i===1?' · karnede 2 tahminli maçlar da başarılı olduğu için ikinci tahmin eklendi':''}`;});}
+  const order=(c.m.couponPicks??c.m.selections??[]).map(k);
+  sel.forEach((x,i)=>{const r=order.indexOf(x.key)+1;reasons[c.m.id+'|'+x.key]=`${r?r+'. tahmin · ':''}Tahmini başarı %${trn(x.p)} — ${x.parts.map(q=>q.txt).join(' · ')}${i===1?' · karnede 2 tahminli maçlar da başarılı olduğu için ikinci tahmin eklendi':''}`;});}
  return {picks,reasons,available:cands.length,count:chosen.length,twoOK};
 }
 
