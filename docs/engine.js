@@ -1183,7 +1183,7 @@ export function tipHistory(S,f,pick){
 }
 export function autoPick(P,result,count,A,firstOnly,opt={}){
  const method=opt.method==='history'?'history':'profile',mode=opt.mode==='ultra'&&method==='history'?'ultra':opt.mode==='safe'||opt.mode==='ultra'?'safe':'balanced',S=opt.S;
- if(method==='history')return autoPickHistory(S,result,count,firstOnly,mode,P);
+ if(method==='history')return autoPickHistory(S,result,count,firstOnly,mode,P,Number.isFinite(opt.minW)?opt.minW:null);
  const listed=new Map(result.listMatches.map(m=>[m.id,m]));
  const k=p=>p.market+'/'+p.predicted;
  const twoOK=P.two.n>=3&&pctS(P.two.won,P.two.n)>=pctS(P.one.won,P.one.n)-2;
@@ -1203,7 +1203,7 @@ export function autoPick(P,result,count,A,firstOnly,opt={}){
   sel.forEach((x,i)=>{const r=order.indexOf(x.key)+1;reasons[c.m.id+'|'+x.key]=`${r?r+'. tahmin · ':''}Tahmini başarı %${trn(x.p)} — ${x.parts.map(q=>q.txt).join(' · ')}${i===1?' · karnede 2 tahminli maçlar da başarılı olduğu için ikinci tahmin eklendi':''}`;});}
  return {picks,reasons,available:cands.length,count:chosen.length,twoOK,method,mode,safeShort:mode==='safe'&&chosen.length<count,order:chosen.map(c=>c.m.id),scores:Object.fromEntries(chosen.map(c=>[c.m.id,`tahmini başarı %${trn(c.est[0].p)}`]))};
 }
-function autoPickHistory(S,result,count,firstOnly,mode,P){
+function autoPickHistory(S,result,count,firstOnly,mode,P,minW=null){
  const listed=new Map(result.listMatches.map(m=>[m.id,m]));
  const k=p=>p.market+'/'+p.predicted,cands=[];
  for(const m of result.matches){if(!listed.has(m.id))continue;const L=listed.get(m.id),fp=L.firstPick;
@@ -1213,7 +1213,7 @@ function autoPickHistory(S,result,count,firstOnly,mode,P){
     const by=Object.fromEntries(h.all.map(x=>[x.scope,x])),uok=mode==='ultra'&&archiveHistoryScopes.every(sc=>by[sc]&&by[sc].samples>=ultraRules[sc].samples&&by[sc].rate>=ultraRules[sc].rate);
     const base=mode==='ultra'?(uok?Math.round(archiveHistoryScopes.reduce((a,sc)=>a+by[sc].wilson,0)/4*10)/10:null):h.best?h.best.wilson:null;
     const kp=P&&base!==null?tipEstimate(P,p,fit):null;return {pick:p,key:k(p),rank:order.indexOf(k(p))+1,h,by,kp,base,score:base===null?0:(kp?Math.round((base*.7+kp.p*.3)*10)/10:base)};})
-   .filter(e=>e.base!==null).filter(e=>mode!=='safe'||(e.h.best.samples>=10&&e.h.best.wilson>=60))
+   .filter(e=>e.base!==null).filter(e=>mode!=='safe'||(e.h.best.samples>=10&&e.h.best.wilson>=60)).filter(e=>minW===null||e.base>=minW)
    .sort((a,b)=>b.score-a.score||b.h.best.samples-a.h.best.samples||(b.pick.trust??-1)-(a.pick.trust??-1));
   if(est.length)cands.push({m,est});}
  cands.sort((a,b)=>b.est[0].score-a.est[0].score||b.m.fit.score-a.m.fit.score);
@@ -1222,7 +1222,7 @@ function autoPickHistory(S,result,count,firstOnly,mode,P){
  for(const c of chosen){const e=c.est[0];picks[c.m.id]=[e.key];
   const others=e.h.all.filter(x=>x.scope!==e.h.best.scope);
   reasons[c.m.id+'|'+e.key]=mode==='ultra'?`${e.rank?e.rank+'. tahmin · ':''}4 ölçütte de başarılı (ortalama Wilson %${trn(e.base)}) — ${archiveHistoryScopes.map(sc=>'✓ '+line(e.by[sc])).join(' · ')}`:`${e.rank?e.rank+'. tahmin · ':''}En güçlü geçmiş — ${line(e.h.best)}${others.length?' · Diğer: '+others.map(line).join(' · '):''}${e.kp?` · Karne (%30 katkı): tahmini başarı %${trn(e.kp.p)} — ${e.kp.parts.map(q=>q.txt).join(' · ')}`:''}`;}
- return {picks,reasons,available:cands.length,count:chosen.length,twoOK:false,method:'history',mode,safeShort:mode!=='balanced'&&chosen.length<count,order:chosen.map(c=>c.m.id),scores:Object.fromEntries(chosen.map(c=>[c.m.id,c.est[0].kp?`puan %${trn(c.est[0].score)}`:mode==='ultra'?`ort. Wilson %${trn(c.est[0].base)}`:`Wilson %${trn(c.est[0].h.best.wilson)}`]))};
+ return {picks,reasons,available:cands.length,count:chosen.length,twoOK:false,method:'history',mode,safeShort:(mode!=='balanced'||minW!==null)&&chosen.length<count,minW,order:chosen.map(c=>c.m.id),scores:Object.fromEntries(chosen.map(c=>[c.m.id,c.est[0].kp?`puan %${trn(c.est[0].score)}`:mode==='ultra'?`ort. Wilson %${trn(c.est[0].base)}`:`Wilson %${trn(c.est[0].h.best.wilson)}`]))};
 }
 
 // "Geçmişte dene" records for the auto pick (optional second source; no Trust in past days).
