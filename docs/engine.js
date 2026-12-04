@@ -907,3 +907,57 @@ export function backtestDay(S,settings,filter,day){
  for(const m of r.matches){if(m.fit.score<need)continue;const p=(m.selections||[]).find(s=>s.outcome);if(!p)continue;n++;if(p.outcome.correct)won++;}
  return {won,n};
 }
+
+// ---------- v10: all archive days, shown-tip and outcome filters for example matches ----------
+// Every Istanbul day that has at least one settled fixture, newest first (no 90-day cap).
+export function archiveAllDays(S){
+ if(S._days)return S._days;
+ const set=new Set();for(const f of S.archive.fixtures.values())if(Number.isFinite(f.settledAt))set.add(istDay.format(f.start));
+ return S._days=[...set].sort().reverse();
+}
+export function exampleFixturesAll(S,days){
+ const allowed=new Set(archiveAllDays(S));
+ if(days.some(d=>!allowed.has(d)))throw new Error('Seçilen günlerden birinde arşiv verisi yok.');
+ const sel=new Set(days);
+ return [...S.archive.fixtures.values()].filter(f=>Number.isFinite(f.settledAt)&&sel.has(istDay.format(f.start))).sort((a,b)=>b.start-a.start).map(f=>S.archive.historical(f));
+}
+// Tips FootInsights showed on the page (result / goals / btts rows) and the Best Tip, published before kick-off, with their outcome.
+export function shownTips(S){
+ if(S._tips)return S._tips;
+ const tips=new Map();
+ for(const row of S.history){
+  if(!['result','goals','both','best'].includes(row.market)||typeof row.predicted!=='string'||!row.predicted.includes('/'))continue;
+  const kickoff=Date.parse(row.date);if(!(Date.parse(row.publishedAt)<kickoff))continue;
+  const type=row.predicted.toLowerCase();if(!/^(1x2\/(home|draw|away)|dc\/(1x|12|x2)|ou(15|25|35)\/(over|under)|btts\/(yes|no))$/.test(type))continue;
+  const key=archiveKey(row),src=row.market==='best'?'best':'shown';
+  let m=tips.get(key);if(!m)tips.set(key,m={shown:new Map(),best:null});
+  if(src==='best'){if(!m.best)m.best={type,correct:row.correct===true};}
+  else if(!m.shown.has(type))m.shown.set(type,row.correct===true);
+ }
+ return S._tips=tips;
+}
+export function tipsSince(S){let shown=null,best=null;for(const row of S.history){if(['result','goals','both'].includes(row.market)&&(!shown||row.date<shown))shown=row.date;if(row.market==='best'&&(!best||row.date<best))best=row.date;}return {shown:shown&&istDay.format(new Date(shown)),best:best&&istDay.format(new Date(best))};}
+// a: {src:'shown'|'best', types:[...|'*'], won:boolean}  b: {types:[...]}  — both optional, combined with AND.
+export function filterExamplesAB(S,rows,a,b){
+ const tips=shownTips(S);let noData=0;
+ const out=rows.filter(f=>{
+  if(a&&a.types.length){
+   const t=tips.get(f.id),any=a.types.includes('*');
+   if(a.src==='best'){
+    const best=t?.best||(f.best?{type:(f.best.market+'/'+f.best.predicted).toLowerCase(),correct:f.best.correct===true}:null);
+    if(!best){noData++;return false;}
+    if(!(any||a.types.includes(best.type))||(a.won&&!best.correct))return false;
+   }else{
+    if(!t||!t.shown.size){noData++;return false;}
+    const ok=[...t.shown.entries()].some(([type,correct])=>(any||a.types.includes(type))&&(!a.won||correct));
+    if(!ok)return false;
+   }
+  }
+  if(b&&b.types.length){
+   const sc=String(f.score||'').split('–').map(Number);if(sc.length!==2||sc.some(n=>!Number.isInteger(n)))return false;
+   if(!b.types.some(type=>{const [m,p]=type.split('/');return evaluateFootPick(m,p,sc[0],sc[1])===true;}))return false;
+  }
+  return true;
+ });
+ return {rows:out,noData};
+}

@@ -220,7 +220,7 @@ details.legx{border-top:1px solid var(--line);padding:6px 0}details.legx summary
  <button data-tab="analysis"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Kupon Analizi</button>
 </nav>
 <main class="wrap" id="app"><div class="loading"><p>FootInsights arşivi yükleniyor…</p><div class="bar"><i id="pbar"></i></div><p class="micro" id="ptext"></p></div></main>
-<footer class="wrap"><span class="ver">v9</span>3 Aralık 2026 · Veri: <a href="https://footinsights.com/predictions/">FootInsights</a> tahminleri ve <a href="https://footinsights.com/data/">geçmiş CSV</a> (CC BY 4.0). Hesaplamalar TheTipsFootball f828546 kaynağındaki formüllerle yapılır. Eşleşme puanı kazanma olasılığı değildir.</footer>
+<footer class="wrap"><span class="ver">v10</span>3 Aralık 2026 · Veri: <a href="https://footinsights.com/predictions/">FootInsights</a> tahminleri ve <a href="https://footinsights.com/data/">geçmiş CSV</a> (CC BY 4.0). Hesaplamalar TheTipsFootball f828546 kaynağındaki formüllerle yapılır. Eşleşme puanı kazanma olasılığı değildir.</footer>
 <script type="module">
 import * as E from './engine.js';
 {
@@ -263,7 +263,7 @@ const store={mode:'local',col:null,
 
 /* ---------- state ---------- */
 const st={an:{group:null,bt:{},ai:{},days:30},sampleOK:undefined,tab:'filter',S:null,upcomingDays:[],presets:[],coupons:[],msg:'',err:'',busy:'',
- ex:{days:[],best:[],onlyWon:false,rows:[],sel:new Set(),support:75,sug:null,bestCount:0,examples:[]},
+ ex:{days:[],aSrc:'shown',aTypes:[],aWon:true,bTypes:[],noData:0,rows:[],sel:new Set(),support:75,sug:null,bestCount:0,examples:[]},
  draft:{rules:[],bestOnly:false},hist:{scopes:{},minTrust:undefined},
  search:{date:'',minScore:'',name:'',range:false},
  res:{main:null,preset:null},
@@ -319,7 +319,7 @@ function applyData(rows,snap,fxSource,histInfo){
  const up=E.accountFootRows(snap,Date.now());const byDay=new Map();for(const f of up.rows){const d=istDay.format(new Date(f.date));byDay.set(d,(byDay.get(d)||0)+1);}
  st.upcomingDays=[...byDay.entries()].sort();st.upcoming=up;
  if(!st.upcomingDays.some(([d])=>d===st.search.date))st.search.date=st.upcomingDays.find(([d])=>d>istDay.format(Date.now()))?.[0]??st.upcomingDays[0]?.[0]??istDay.format(Date.now());
- const days=E.archiveExampleDays();st.allDays=days;if(!st.ex.days.length)st.ex.days=[days[1]];
+ const days=E.archiveAllDays(st.S);st.allDays=days;st.tipsSince=E.tipsSince(st.S);const today=istDay.format(Date.now());st.ex.days=st.ex.days.filter(d=>days.includes(d));if(!st.ex.days.length)st.ex.days=[days.find(d=>d<today)??days[0]].filter(Boolean);
  st.res.main=null;st.res.preset=null;
  const settledN=[...st.S.archive.fixtures.values()].filter(f=>Number.isFinite(f.settledAt)).length;
  const noFx=!snap.rows?.length;
@@ -375,8 +375,8 @@ function dataSheet(){
 }
 
 /* ---------- actions ---------- */
-function loadExamples(){try{st.ex.rows=E.exampleFixtures(st.S,st.ex.days);}catch(e){st.err=e.message;}}
-const visibleExamples=()=>E.filterArchiveExamples(st.ex.rows,st.ex.best,st.ex.onlyWon);
+function loadExamples(){try{st.ex.rows=E.exampleFixturesAll(st.S,st.ex.days);}catch(e){st.err=e.message;}}
+const visibleExamples=()=>{const ex=st.ex,r=E.filterExamplesAB(st.S,ex.rows,ex.aTypes.length?{src:ex.aSrc,types:ex.aTypes,won:ex.aWon}:null,ex.bTypes.length?{types:ex.bTypes}:null);st.ex.noData=r.noData;return r.rows;};
 function currentFilter(){const rules=st.draft.rules.map(r=>({...r}));return rules.length||st.draft.bestOnly?{rules,...(st.draft.bestOnly?{bestOnly:true}:{})}:undefined;}
 function currentHistory(){const h={scopes:{}};for(const [k,v] of Object.entries(st.hist.scopes))if(v)h.scopes[k]={samples:Math.round(+v.samples),rate:+v.rate,wilson:+v.wilson};if(st.hist.minTrust!==undefined&&st.hist.minTrust!=='')h.minTrust=+st.hist.minTrust;return h.minTrust!==undefined||Object.keys(h.scopes).length?h:undefined;}
 function run(fn){st.err='';st.msg='';try{fn();}catch(e){st.err=e.message||String(e);}render();}
@@ -483,9 +483,17 @@ function viewFilter(){
  <div class="days" data-keep="days" role="group" aria-label="Arşiv günleri">${st.allDays.map(d=>`<button class="chip" aria-pressed="${ex.days.includes(d)}" data-act="day" data-v="${d}"><small>${esc(fmt(d+'T12:00:00+03:00',{weekday:'short'}))}</small>${esc(fmt(d+'T12:00:00+03:00',{day:'numeric',month:'short'}))}</button>`).join('')}</div>
  <div class="row" style="margin:8px 0"><button class="btn" data-act="daypop" aria-expanded="${!!st.dayPop}">Gün listesi · ${ex.days.length} gün seçili ${st.dayPop?'▴':'▾'}</button>${ex.days.length>1?'<button class="btn" data-act="dayclear">Seçili günleri temizle</button>':''}</div>
  ${st.dayPop?`<div class="pop daypop"><div class="res-h"><b>Günleri seç</b><button class="btn pri" data-act="daypop">Tamam</button></div><div class="row" style="margin:8px 0"><button class="btn" data-act="dayrange" data-v="7">Son 7 gün</button><button class="btn" data-act="dayrange" data-v="14">Son 14 gün</button><button class="btn" data-act="dayrange" data-v="30">Son 30 gün</button></div>${(()=>{const m=new Map();for(const d of st.allDays){const k=fmt(d+'T12:00:00+03:00',{month:'long',year:'numeric'});if(!m.has(k))m.set(k,[]);m.get(k).push(d);}return [...m.entries()].map(([k,ds])=>`<div class="dayhead">${esc(k)}</div><div class="chips">${ds.map(d=>`<button class="chip" aria-pressed="${ex.days.includes(d)}" data-act="day" data-v="${d}">${esc(fmt(d+'T12:00:00+03:00',{day:'numeric',weekday:'short'}))}</button>`).join('')}</div>`).join('');})()}<div class="row" style="margin-top:10px"><button class="btn pri" data-act="daypop">Tamam</button><span class="micro">Birden fazla gün seçebilirsin; liste “Tamam” deyince kapanır.</span></div></div>`:''}
- <details class="box" data-d="bestf"${od('bestf',false)}><summary>Best Tip türüne göre süz ${ex.best.length?'· '+ex.best.length:''}</summary><div class="chips" style="padding-bottom:12px">${E.manualPredictionTypes.map(t=>{const [m,p]=t.split('/');return `<button class="chip" aria-pressed="${ex.best.includes(t)}" data-act="best" data-v="${t}">${esc(E.footPredictionLabel(m,p))}</button>`;}).join('')}</div></details>
- <label class="check"><input type="checkbox" data-ch="onlywon"${ex.onlyWon?' checked':''}>Sadece Best Tip’i tutan maçlar</label>
- <div class="row"><span class="micro">${vis.length} maç gösteriliyor · <b>${ex.sel.size}</b> seçili</span><button class="btn" data-act="selvis">${vis.length&&vis.every(f=>ex.sel.has(f.id))?'Görünenleri bırak':'Görünenlerin hepsini seç'}</button>${ex.sel.size?'<button class="btn" data-act="selclear">Seçimi temizle</button>':''}</div>`;
+ <details class="box" data-d="fa"${od('fa',false)}><summary>A · Tahmin tuttu ${ex.aTypes.length?'· '+ex.aTypes.length+' tür':''}</summary>
+ <p class="micro">FootInsights’ın verdiği tahmin. Sayfadaki 3 tahmin ${esc(st.tipsSince?.shown?dayName(st.tipsSince.shown):'')} itibarıyla, Best Tip ${esc(st.tipsSince?.best?dayName(st.tipsSince.best):'')} itibarıyla arşivde var.</p>
+ <div class="chips" role="group" aria-label="Tahmin kaynağı"><button class="chip" aria-pressed="${ex.aSrc==='shown'}" data-act="asrc" data-v="shown">Sayfadaki 3 tahmin</button><button class="chip" aria-pressed="${ex.aSrc==='best'}" data-act="asrc" data-v="best">Best Tip</button></div>
+ <div class="chips" style="margin-top:8px">${['*',...E.manualPredictionTypes].map(t=>`<button class="chip" aria-pressed="${ex.aTypes.includes(t)}" data-act="atype" data-v="${t}">${t==='*'?'Herhangi biri':esc(E.footPredictionLabel(...t.split('/')))}</button>`).join('')}</div>
+ <label class="check"><input type="checkbox" data-ch="awon"${ex.aWon?' checked':''}>Sadece tutan tahminler</label></details>
+ <details class="box" data-d="fb"${od('fb',false)}><summary>B · Maç sonucu ${ex.bTypes.length?'· '+ex.bTypes.length+' tür':''}</summary>
+ <p class="micro">Tahminden bağımsız, maç skoruna göre. Arşivin tamamında çalışır. Birden fazla seçersen herhangi biri yeter.</p>
+ <div class="chips" style="padding-bottom:12px">${E.manualPredictionTypes.map(t=>`<button class="chip" aria-pressed="${ex.bTypes.includes(t)}" data-act="btype" data-v="${t}">${esc(E.footPredictionLabel(...t.split('/')))}</button>`).join('')}</div></details>
+ ${ex.aTypes.length&&ex.bTypes.length?'<p class="micro"><b>A ve B birlikte:</b> maç ikisini de sağlamalı.</p>':''}
+ ${ex.aTypes.length||ex.bTypes.length?`<div class="row"><button class="btn" data-act="abclear">A/B süzgeçlerini temizle</button></div>`:''}
+ <div class="row"><span class="micro">${vis.length} maç gösteriliyor${ex.noData?` · ${ex.noData} maçta A için veri yok`:''} · <b>${ex.sel.size}</b> seçili</span><button class="btn" data-act="selvis">${vis.length&&vis.every(f=>ex.sel.has(f.id))?'Görünenleri bırak':'Görünenlerin hepsini seç'}</button>${ex.sel.size?'<button class="btn" data-act="selclear">Seçimi temizle</button>':''}</div>`;
  if(!vis.length)h+=`<p class="empty">Bu günlerde uygun arşiv maçı yok.</p>`;
  for(const [d,list] of groups){h+=`<div class="dayhead">${esc(dayName(d))}</div>`+list.map(f=>{const b=f.best;return `<label class="ex"><input type="checkbox" data-ch="exsel" data-id="${esc(f.id)}"${ex.sel.has(f.id)?' checked':''}><span><span class="t">${esc(f.home)} – ${esc(f.away)}</span><span class="l">${esc(f.league||'')} · ${esc(fmt(f.date,{hour:'2-digit',minute:'2-digit'}))}${b?` · Best: ${esc(E.footPredictionLabel(b.market,b.predicted))} <span class="tag ${b.correct?'won':'lost'}">${b.correct?'✓':'✗'}</span>`:''}</span></span><span class="s">${esc(f.score||'')}</span></label>`;}).join('');}
  h+=`<div class="grid" style="margin-top:14px;align-items:end"><label class="f">Örneklerde görülme oranı (%)<input type="number" inputmode="numeric" min="1" max="100" step="1" value="${esc(ex.support)}" data-ch="support"></label><button class="btn pri" data-act="derive"${ex.sel.size<2?' disabled':''}>Ortak koşulları çıkar (${ex.sel.size})</button></div>
@@ -592,7 +600,7 @@ function couponSheet(){
  return h+`</div></div>`;
 }
 
-const VERSION='v9',VERSION_DATE='3 Aralık 2026';
+const VERSION='v10',VERSION_DATE='3 Aralık 2026';
 const icons={filter:'<path d="M4 5h16l-6 7v6l-4 2v-8z"/>',presets:'<path d="M6 3h12v18l-6-4-6 4z"/>',analysis:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',coupons:'<path d="M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4z"/><path d="M9 7v10" stroke-dasharray="2 2"/>'};
 function banner(){
  const t=st.tab,cnt=k=>st.coupons.filter(c=>(c.result?.status||'pending')===k).length;
@@ -633,8 +641,8 @@ function viewAnalysis(){
   h+=`<div class="sugg${s.weak?' weak':''}"><div class="sg-h"><b>${esc(s.text)}</b>${s.weak?'<span class="tag pending">Zayıf kanıt</span>':'<span class="tag won">Daha güçlü kanıt</span>'}</div>
   <p class="micro">${s.before.won}/${s.before.n} (${pct(E.rate(s.before.won,s.before.n))}, Wilson ${pct(s.wBefore)}) → <b>${s.after.won}/${s.after.n}</b> (${pct(E.rate(s.after.won,s.after.n))}, Wilson ${pct(s.wAfter)}) · elenen: ${s.removedLost} tutmayan, ${s.removedWon} tutan</p>${s.removedWon>=s.removedLost&&s.removedWon>0?'<p class="micro"><b>Dikkat:</b> elenen tutan sayısı, elenen tutmayan sayısından az değil; kupon sayın belirgin azalır.</p>':''}
   <div class="row">${s.filter?`<button class="btn" data-act="anbt" data-i="${i}"${bt?.running?' disabled':''}>${bt?.running?`Test ediliyor… ${bt.done}/${bt.total}`:'Geçmişte dene'}</button><button class="btn y" data-act="ansave" data-i="${i}"${st.storeReady?'':' disabled'}>Yeni filtre olarak kaydet</button>`:s.kind==='trust'?`<button class="btn y" data-act="ansave" data-i="${i}">Yeni filtre olarak kaydet</button><span class="micro">Geçmiş günlerde Trust yayınlanmadığı için bu öneri geçmişte test edilemez.</span>`:'<span class="micro">Kupon seçerken “Tahmin türleri” ile uygula; filtre koşulu değildir.</span>'}</div>
-  ${bt&&!bt.running?`<p class="micro bt">Son ${bt.total} gün, tam eşleşen maçlar: mevcut ${bt.base.won}/${bt.base.n} (${pct(E.rate(bt.base.won,bt.base.n))}, Wilson ${pct(E.wl(bt.base.won,bt.base.n))}) → öneri ${bt.mod.won}/${bt.mod.n} (${pct(E.rate(bt.mod.won,bt.mod.n))}, Wilson ${pct(E.wl(bt.mod.won,bt.mod.n))})${bt.note?' · '+esc(bt.note):''}</p><p class="micro">${(()=>{const d=E.rate(bt.mod.won,bt.mod.n)-E.rate(bt.base.won,bt.base.n);return bt.mod.n<20?'Geçmişte yeterli maç çıkmadı; sonuç güvenilir değil.':d>=3?'Geçmişte de belirgin iyileşme var.':d>-1?'Geçmişte fark küçük; bu öneri yalnız senin kuponlarına özgü olabilir.':'Geçmişte sonuç kötüleşiyor; bu öneriyi uygulamaman daha iyi olabilir.';})()}</p>`:''}</div>`;});
- h+=`<label class="f" style="max-width:240px;margin-top:10px">Geçmişte dene süresi<select data-ch="andays">${[14,30,60,90].map(x=>`<option value="${x}"${st.an.days===x?' selected':''}>Son ${x} gün</option>`).join('')}</select></label></section>`;
+  ${bt&&!bt.running?`<p class="micro bt">${bt.total} gün, tam eşleşen maçlar: mevcut ${bt.base.won}/${bt.base.n} (${pct(E.rate(bt.base.won,bt.base.n))}, Wilson ${pct(E.wl(bt.base.won,bt.base.n))}) → öneri ${bt.mod.won}/${bt.mod.n} (${pct(E.rate(bt.mod.won,bt.mod.n))}, Wilson ${pct(E.wl(bt.mod.won,bt.mod.n))})${bt.note?' · '+esc(bt.note):''}</p><p class="micro">${(()=>{const d=E.rate(bt.mod.won,bt.mod.n)-E.rate(bt.base.won,bt.base.n);return bt.mod.n<20?'Geçmişte yeterli maç çıkmadı; sonuç güvenilir değil.':d>=3?'Geçmişte de belirgin iyileşme var.':d>-1?'Geçmişte fark küçük; bu öneri yalnız senin kuponlarına özgü olabilir.':'Geçmişte sonuç kötüleşiyor; bu öneriyi uygulamaman daha iyi olabilir.';})()}</p>`:''}</div>`;});
+ h+=`<label class="f" style="max-width:240px;margin-top:10px">Geçmişte dene süresi<select data-ch="andays">${[14,30,60,90,0].map(x=>`<option value="${x}"${st.an.days===x?' selected':''}>${x?'Son '+x+' gün':'Tümü ('+Math.max(0,st.allDays.length-1)+' gün)'}</option>`).join('')}</select></label></section>`;
  // comparison
  const cmp=E.compareMetrics(settled,settings.filter).sort((a,b)=>(b.inFilter-a.inFilter)||b.sep-a.sep);
  const rng=x=>x?`${nf(x.min)}–${nf(x.max)} <small>(orta ${nf(x.med)})</small>`:'<small>Veri yok</small>';
@@ -648,7 +656,7 @@ function viewAnalysis(){
  return h;
 }
 async function runBacktest(i){
- const d=anData(),s=d.sugg[i],key=d.g+'|'+i,days=E.archiveExampleDays().slice(1,st.an.days+1);
+ const d=anData(),s=d.sugg[i],key=d.g+'|'+i,days=st.allDays.filter(x=>x<istDay.format(Date.now())).slice(0,st.an.days||undefined);
  const bt={running:true,done:0,total:days.length,base:{won:0,n:0},mod:{won:0,n:0}};st.an.bt[key]=bt;render();
  for(const day of days){
   try{const a=E.backtestDay(st.S,d.settings,d.settings.filter,day),b=E.backtestDay(st.S,d.settings,s.filter,day);bt.base.won+=a.won;bt.base.n+=a.n;bt.mod.won+=b.won;bt.mod.n+=b.n;}catch{}
@@ -703,7 +711,10 @@ document.addEventListener('click',e=>{
  if((a==='cclose-bg'||a==='dclose-bg'||a==='hclose-bg')&&e.target!==t)return;
  const acts={
   day(){const d=t.dataset.v,ds=st.ex.days;st.ex.days=ds.includes(d)?ds.filter(x=>x!==d):[...ds,d];loadExamples();},
-  best(){const v=t.dataset.v,b=st.ex.best;st.ex.best=b.includes(v)?b.filter(x=>x!==v):[...b,v];},
+  asrc(){st.ex.aSrc=t.dataset.v;},
+  atype(){const v=t.dataset.v,b=st.ex.aTypes;st.ex.aTypes=b.includes(v)?b.filter(x=>x!==v):[...b,v];},
+  btype(){const v=t.dataset.v,b=st.ex.bTypes;st.ex.bTypes=b.includes(v)?b.filter(x=>x!==v):[...b,v];},
+  abclear(){st.ex.aTypes=[];st.ex.bTypes=[];},
   selvis(){const vis=visibleExamples(),all=vis.length&&vis.every(f=>st.ex.sel.has(f.id));for(const f of vis)all?st.ex.sel.delete(f.id):st.ex.sel.add(f.id);},
   selclear(){st.ex.sel.clear();},
   daypop(){st.dayPop=!st.dayPop;},dayclear(){st.ex.days=[st.ex.days[0]];loadExamples();},dayrange(){st.ex.days=st.allDays.slice(1,+t.dataset.v+1);loadExamples();},
@@ -782,7 +793,7 @@ document.addEventListener('change',e=>{
   const R=t.dataset.ctx&&st.res[t.dataset.ctx];
   switch(c){
    case 'exsel':v?st.ex.sel.add(t.dataset.id):st.ex.sel.delete(t.dataset.id);break;
-   case 'onlywon':st.ex.onlyWon=v;break;
+   case 'awon':st.ex.aWon=v;break;
    case 'support':st.ex.support=v;break;
    case 'addday':if(v&&st.allDays.includes(v)&&!st.ex.days.includes(v)){st.ex.days=[...st.ex.days,v];loadExamples();}else if(v)st.err='Son 90 günden bir tarih seçin.';break;
    case 'sug':{const s=st.ex.sug[+t.dataset.i];st.draft.rules=st.draft.rules.filter(r=>r.metric!==s.metric);if(v)st.draft.rules.push({metric:s.metric,op:s.op,value:s.value});break;}
