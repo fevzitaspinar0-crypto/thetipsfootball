@@ -240,7 +240,7 @@ body[data-tab=coupons] .ticket .top small.rate{color:inherit;text-decoration:und
  <button data-tab="daily"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 15h3"/></svg>Günlük Takip</button>
 </nav>
 <main class="wrap" id="app"><div class="loading"><p>FootInsights arşivi yükleniyor…</p><div class="bar"><i id="pbar"></i></div><p class="micro" id="ptext"></p></div></main>
-<footer class="wrap"><span class="ver">v27</span>3 Aralık 2026 · Veri: <a href="https://footinsights.com/predictions/">FootInsights</a> tahminleri ve <a href="https://footinsights.com/data/">geçmiş CSV</a> (CC BY 4.0). Hesaplamalar TheTipsFootball f828546 kaynağındaki formüllerle yapılır. Eşleşme puanı kazanma olasılığı değildir.</footer>
+<footer class="wrap"><span class="ver">v28</span>3 Aralık 2026 · Veri: <a href="https://footinsights.com/predictions/">FootInsights</a> tahminleri ve <a href="https://footinsights.com/data/">geçmiş CSV</a> (CC BY 4.0). Hesaplamalar TheTipsFootball f828546 kaynağındaki formüllerle yapılır. Eşleşme puanı kazanma olasılığı değildir.</footer>
 <script>
 // Kupon paylaşım görseli: 1080 px genişlikte PNG, üç tasarım. Yalnız Canvas 2D; uygulamada ve testte aynı kod.
 // data: {app, title, dateLabel, savedLabel, status:'won'|'lost'|'pending', won, lost, pending, legs:[{home,away,league,time,label,trust,score,status,manual}]}
@@ -678,7 +678,7 @@ function karne(p){const own=settledTips(p.name),inh=inheritedItems(p),w=inh.filt
 function settledTips(name){let n=0,w=0;for(const c of groupCoupons(name))for(const m of Object.values(c.result?.matches||{})){if(m.status==='won'){n++;w++;}else if(m.status==='lost')n++;}return {n,w};}
 function fpSheet(){if(!st.fp)return '';const sel=new Set(st.fp.sel);
  return `<div class="sheet" data-act="fpclose-bg"><div role="dialog" aria-modal="true" aria-label="Filtre seç"><div class="res-h"><div><h2>${st.fp.ctx==='ana'?'⭐ Ana filtreler':'Filtre seç'}</h2><p class="micro">${st.fp.ctx==='ana'?'İşaretlediğin filtreler ana filtre olur; her sabah otomatik aranıp Günlük Takip’e kaydedilir.':st.fp.ctx==='multi'?'Birden fazla seçebilirsin; her filtre ayrı aranır.':'Birden fazla seçebilirsin; seçtiklerin listelenir.'} · ${sel.size} seçili</p></div><button class="btn pri" data-act="fpok">Tamam</button></div>
- <div class="fplist">${st.presets.map(p=>{const t=karne(p),cs=groupCoupons(p.name).length;return `<label class="fprow${sel.has(p.id)?' on':''}"><input type="checkbox" data-ch="fpsel" data-id="${esc(p.id)}"${sel.has(p.id)?' checked':''}><span><b>${nameHtml(p.name)}</b><small>${cs} kupon · ${t.n?`${t.w}/${t.n} tahmin tuttu`:'sonuçlanmış tahmin yok'}${t.inh.n?` (${t.inh.n}’i ana filtreden devralındı)`:''} · ${p.filter.rules.length+(p.filter.bestOnly?1:0)} istatistik${p.excludeTypes?.length?' · '+p.excludeTypes.length+' tür kapalı':''}</small></span></label>`;}).join('')}</div>
+ <div class="fplist" data-keep="fplist">${st.presets.map(p=>{const t=karne(p),cs=groupCoupons(p.name).length;return `<label class="fprow${sel.has(p.id)?' on':''}"><input type="checkbox" data-ch="fpsel" data-id="${esc(p.id)}"${sel.has(p.id)?' checked':''}><span><b>${nameHtml(p.name)}</b><small>${cs} kupon · ${t.n?`${t.w}/${t.n} tahmin tuttu`:'sonuçlanmış tahmin yok'}${t.inh.n?` (${t.inh.n}’i ana filtreden devralındı)`:''} · ${p.filter.rules.length+(p.filter.bestOnly?1:0)} istatistik${p.excludeTypes?.length?' · '+p.excludeTypes.length+' tür kapalı':''}</small></span></label>`;}).join('')}</div>
  <div class="row" style="margin-top:10px"><button class="btn" data-act="fpall">Tümünü seç</button><button class="btn" data-act="fpclear">Temizle</button><button class="btn pri" data-act="fpok">Tamam</button></div></div></div>`;}
 function histSheet(){
  const v=st.hv;if(!v)return '';
@@ -908,7 +908,7 @@ function couponSheet(){
  return h+`</div></div>`;
 }
 
-const VERSION='v27',VERSION_DATE='3 Aralık 2026';
+const VERSION='v28',VERSION_DATE='3 Aralık 2026';
 const icons={filter:'<path d="M4 5h16l-6 7v6l-4 2v-8z"/>',presets:'<path d="M6 3h12v18l-6-4-6 4z"/>',analysis:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',coupons:'<path d="M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4z"/><path d="M9 7v10" stroke-dasharray="2 2"/>',daily:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 15h3"/>'};
 function banner(){
  const t=st.tab,cnt=k=>st.coupons.filter(c=>(c.result?.status||'pending')===k).length;
@@ -1083,9 +1083,9 @@ function render(){
  h+=fpSheet();
  h+=dataSheet();
  h+=histSheet();
- const keep={};for(const el of app.querySelectorAll('[data-keep]'))keep[el.dataset.keep]=el.scrollLeft;
+ const keep={};for(const el of app.querySelectorAll('[data-keep]'))keep[el.dataset.keep]=[el.scrollLeft,el.scrollTop];
  app.innerHTML=h;scrollTo(0,y);
- for(const el of app.querySelectorAll('[data-keep]'))if(keep[el.dataset.keep])el.scrollLeft=keep[el.dataset.keep];
+ for(const el of app.querySelectorAll('[data-keep]')){const k=keep[el.dataset.keep];if(k){el.scrollLeft=k[0];el.scrollTop=k[1];}}
  document.body.style.overflow=st.cOpen||st.dataOpen||st.hv||st.fp?'hidden':'';
 }
 
