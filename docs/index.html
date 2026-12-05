@@ -31,9 +31,11 @@ button{cursor:pointer}
 .hero svg.lines{position:absolute;inset:0;width:100%;height:100%;opacity:.22;pointer-events:none}
 .hero::after{content:"";position:absolute;inset:0;background:radial-gradient(120% 80% at 85% -10%,#ffffff2e,transparent 55%),repeating-linear-gradient(90deg,#ffffff07 0 70px,transparent 70px 140px);pointer-events:none}
 .hero .wrap{position:relative;z-index:1}
-.brand{display:flex;align-items:center;gap:10px;font-family:"Barlow Condensed";font-weight:800;font-size:32px;line-height:1}
-.brand i{width:30px;height:30px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff 0 30%,#d7e8dc 31% 100%);box-shadow:inset -4px -4px 0 #0002,0 2px 0 #0003;flex:none}
-.brand b{color:var(--card-y)}
+.brand{display:flex;align-items:center;gap:12px}
+.brand>svg{flex:none;filter:drop-shadow(0 4px 8px #0005)}
+.brand span{display:flex;flex-direction:column;font:900 28px Inter,system-ui,sans-serif;line-height:1;color:#fff}
+.brand b{color:var(--card-y,#ffd21f)}
+.brand small{font:700 11px Inter,system-ui,sans-serif;letter-spacing:3px;color:#cfe8da;margin-top:5px}
 .fresh{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:10px;font-size:13px;color:#d4eadc}
 .fresh b{color:#fff;font-weight:600}
 .board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:16px}
@@ -255,8 +257,8 @@ body[data-tab=coupons] .ticket .top small.rate{color:inherit;text-decoration:und
 <header class="hero">
 <svg class="lines" viewBox="0 0 400 200" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g fill="none" stroke="#fff" stroke-width="1.6"><rect x="8" y="8" width="384" height="184"/><line x1="200" y1="8" x2="200" y2="192"/><circle cx="200" cy="100" r="34"/><rect x="8" y="55" width="52" height="90"/><rect x="340" y="55" width="52" height="90"/><rect x="8" y="80" width="18" height="40"/><rect x="374" y="80" width="18" height="40"/><path d="M60 78a26 26 0 0 1 0 44M340 78a26 26 0 0 0 0 44"/></g><circle cx="200" cy="100" r="2.5" fill="#fff"/></svg>
 <div class="wrap">
- <div class="brand"><i></i><span>TheTips<b>Football</b></span></div>
- <div class="verrow"><div class="appver">Sürüm 5.3</div><button class="setbtn" data-act="setopen" aria-label="Ayarlar">⚙️ Ayarlar</button></div>
+ <div class="brand" aria-label="Football TheTips"><svg viewBox="0 0 64 64" width="54" height="54" aria-hidden="true"><defs><linearGradient id="ftg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3a6"/><stop offset=".5" stop-color="#ffd21f"/><stop offset="1" stop-color="#d99a00"/></linearGradient></defs><clipPath id="ftcl"><circle cx="32" cy="32" r="30"/></clipPath><g clip-path="url(#ftcl)"><rect width="32" height="64" fill="#0a3d29"/><rect x="32" width="32" height="64" fill="url(#ftg)"/></g><circle cx="32" cy="32" r="30" fill="none" stroke="#fff" stroke-width="2"/><text x="20" y="41" font-family="Inter" font-weight="900" text-anchor="middle" font-size="24" fill="#fff">F</text><text x="44" y="41" font-family="Inter" font-weight="900" text-anchor="middle" font-size="24" fill="#1a1400">T</text></svg><span>Football<b>TheTips</b><small>ARŞİV · ANALİZ · TAKİP</small></span></div>
+ <div class="verrow"><div class="appver">Sürüm 5.4</div><button class="setbtn" data-act="setopen" aria-label="Ayarlar">⚙️ Ayarlar</button></div>
  <div class="fresh" id="fresh"><span>Veriler yükleniyor…</span></div>
  <div class="board" id="board"><div><div class="num">–</div><span>yaklaşan maç</span></div><div><div class="num">–</div><span>arşiv maçı</span></div><div><div class="num">–</div><span>sonuçlanmış tahmin</span></div></div>
 </div>
@@ -269,7 +271,7 @@ body[data-tab=coupons] .ticket .top small.rate{color:inherit;text-decoration:und
  <button data-tab="daily"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 15h3"/></svg>Günlük Takip</button>
 </nav>
 <main class="wrap" id="app"><div class="loading"><p>FootInsights arşivi yükleniyor…</p><div class="bar"><i id="pbar"></i></div><p class="micro" id="ptext"></p></div></main>
-<footer class="wrap"><span class="ver">Sürüm 5.3</span>3 Aralık 2026 · Veri: <a href="https://footinsights.com/predictions/">FootInsights</a> tahminleri ve <a href="https://footinsights.com/data/">geçmiş CSV</a> (CC BY 4.0). Hesaplamalar TheTipsFootball f828546 kaynağındaki formüllerle yapılır. Eşleşme puanı kazanma olasılığı değildir.</footer>
+<footer class="wrap"><span class="ver">Sürüm 5.4</span>3 Aralık 2026 · Veri: <a href="https://footinsights.com/predictions/">FootInsights</a> tahminleri ve <a href="https://footinsights.com/data/">geçmiş CSV</a> (CC BY 4.0). Hesaplamalar TheTipsFootball f828546 kaynağındaki formüllerle yapılır. Eşleşme puanı kazanma olasılığı değildir.</footer>
 <script>
 // Kupon paylaşım görseli: 1080 px genişlikte PNG, üç tasarım. Yalnız Canvas 2D; uygulamada ve testte aynı kod.
 // data: {app, title, dateLabel, savedLabel, status:'won'|'lost'|'pending', won, lost, pending, legs:[{home,away,league,time,label,trust,score,status,manual}]}
@@ -1009,7 +1011,7 @@ function couponSheet(){
  return h+`</div></div>`;
 }
 
-const VERSION='5.3',VERSION_DATE='3 Aralık 2026';
+const VERSION='5.4',VERSION_DATE='3 Aralık 2026';
 const icons={filter:'<path d="M4 5h16l-6 7v6l-4 2v-8z"/>',presets:'<path d="M6 3h12v18l-6-4-6 4z"/>',analysis:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',coupons:'<path d="M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4z"/><path d="M9 7v10" stroke-dasharray="2 2"/>',daily:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 15h3"/>'};
 function banner(){
  const t=st.tab,cnt=k=>st.coupons.filter(c=>(c.result?.status||'pending')===k).length;
