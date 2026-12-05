@@ -1,0 +1,17 @@
+{
+ "runAt": "2026-12-05T22:48:06.390Z",
+ "errors": [],
+ "history": {
+  "checkedAt": "2026-12-05T22:48:06.390Z",
+  "rows": 50550,
+  "latestKickoff": "2026-12-05T20:00:00+00:00",
+  "ok": true
+ },
+ "results": {
+  "checkedAt": "2026-12-05T22:48:06.390Z",
+  "onPage": 249,
+  "stored": 305,
+  "newOrChanged": 23,
+  "ok": true
+ }
+}
