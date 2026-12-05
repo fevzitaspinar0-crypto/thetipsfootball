@@ -262,7 +262,7 @@ body[data-tab=coupons] .ticket .top small.rate{color:inherit;text-decoration:und
 <svg class="lines" viewBox="0 0 400 200" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g fill="none" stroke="#fff" stroke-width="1.6"><rect x="8" y="8" width="384" height="184"/><line x1="200" y1="8" x2="200" y2="192"/><circle cx="200" cy="100" r="34"/><rect x="8" y="55" width="52" height="90"/><rect x="340" y="55" width="52" height="90"/><rect x="8" y="80" width="18" height="40"/><rect x="374" y="80" width="18" height="40"/><path d="M60 78a26 26 0 0 1 0 44M340 78a26 26 0 0 0 0 44"/></g><circle cx="200" cy="100" r="2.5" fill="#fff"/></svg>
 <div class="wrap">
  <div class="brand" aria-label="Football TheTips"><svg viewBox="0 0 64 64" width="54" height="54" aria-hidden="true"><defs><linearGradient id="ftg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3a6"/><stop offset=".5" stop-color="#ffd21f"/><stop offset="1" stop-color="#d99a00"/></linearGradient></defs><clipPath id="ftcl"><circle cx="32" cy="32" r="30"/></clipPath><g clip-path="url(#ftcl)"><rect width="32" height="64" fill="#0a3d29"/><rect x="32" width="32" height="64" fill="url(#ftg)"/></g><circle cx="32" cy="32" r="30" fill="none" stroke="#fff" stroke-width="2"/><text x="20" y="41" font-family="Inter" font-weight="900" text-anchor="middle" font-size="24" fill="#fff">F</text><text x="44" y="41" font-family="Inter" font-weight="900" text-anchor="middle" font-size="24" fill="#1a1400">T</text></svg><span>Football<b>TheTips</b><small>ARŞİV · ANALİZ · TAKİP</small></span></div>
- <div class="verrow"><div class="appver">Sürüm 5.6.1</div><button class="setbtn" data-act="setopen" aria-label="Ayarlar">⚙️ Ayarlar</button></div>
+ <div class="verrow"><div class="appver">Sürüm 5.6.2</div><button class="setbtn" data-act="setopen" aria-label="Ayarlar">⚙️ Ayarlar</button></div>
  <div class="fresh" id="fresh"><span>Veriler yükleniyor…</span></div>
  <div class="board" id="board"><div><div class="num">–</div><span>yaklaşan maç</span></div><div><div class="num">–</div><span>arşiv maçı</span></div><div><div class="num">–</div><span>sonuçlanmış tahmin</span></div></div>
 </div>
@@ -275,7 +275,7 @@ body[data-tab=coupons] .ticket .top small.rate{color:inherit;text-decoration:und
  <button data-tab="daily"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 15h3"/></svg>Günlük Takip</button>
 </nav>
 <main class="wrap" id="app"><div class="loading"><p>FootInsights arşivi yükleniyor…</p><div class="bar"><i id="pbar"></i></div><p class="micro" id="ptext"></p></div></main>
-<footer class="wrap"><span class="ver">Sürüm 5.6.1</span>3 Aralık 2026 · Veri: <a href="https://footinsights.com/predictions/">FootInsights</a> tahminleri ve <a href="https://footinsights.com/data/">geçmiş CSV</a> (CC BY 4.0). Hesaplamalar TheTipsFootball f828546 kaynağındaki formüllerle yapılır. Eşleşme puanı kazanma olasılığı değildir.</footer>
+<footer class="wrap"><span class="ver">Sürüm 5.6.2</span>3 Aralık 2026 · Veri: <a href="https://footinsights.com/predictions/">FootInsights</a> tahminleri ve <a href="https://footinsights.com/data/">geçmiş CSV</a> (CC BY 4.0). Hesaplamalar TheTipsFootball f828546 kaynağındaki formüllerle yapılır. Eşleşme puanı kazanma olasılığı değildir.</footer>
 <script>
 // Kupon paylaşım görseli: 1080 px genişlikte PNG, üç tasarım. Yalnız Canvas 2D; uygulamada ve testte aynı kod.
 // data: {app, title, dateLabel, savedLabel, status:'won'|'lost'|'pending', won, lost, pending, legs:[{home,away,league,time,label,trust,score,status,manual}]}
@@ -295,6 +295,23 @@ function scoreText(l){return l.score?l.score.replace(/\s*[–-]\s*/,' – '):'�
 function ftLogo(ctx,x,y,r){ctx.save();ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.clip();ctx.fillStyle='#0a3d29';ctx.fillRect(x-r,y-r,r,2*r);const g=ctx.createLinearGradient(x,y-r,x+r,y+r);g.addColorStop(0,'#fff3a6');g.addColorStop(.5,'#ffd21f');g.addColorStop(1,'#d99a00');ctx.fillStyle=g;ctx.fillRect(x,y-r,r,2*r);ctx.restore();
  ctx.lineWidth=r*.07;ctx.strokeStyle='#fff';ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.stroke();ctx.font=F(900,r*.8);ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#fff';ctx.fillText('F',x-r*.38,y+r*.04);ctx.fillStyle='#1a1400';ctx.fillText('T',x+r*.38,y+r*.04);ctx.textAlign='left';ctx.textBaseline='alphabetic';}
 function brand2(ctx,x,y,sub){ftLogo(ctx,x+46,y+46,46);ctx.font=F(900,44);ctx.fillStyle='#fff';ctx.fillText('Football',x+112,y+(sub?36:42));ctx.fillStyle='#ffd21f';ctx.fillText('TheTips',x+112,y+(sub?80:88));if(sub){ctx.font=F(700,17);ctx.fillStyle='#cfe8da';const t='A R Ş İ V   ·   A N A L İ Z   ·   T A K İ P';ctx.fillText(t,x+113,y+108);}}
+
+const KIND={'ultra':{t:'ULTRA',ic:'💎',c1:'#8a5cff',c2:'#4a1fb8',fg:'#fff',st:3},'sıkı':{t:'SIKI',ic:'🔥',c1:'#ff7a2f',c2:'#d4231b',fg:'#fff',st:2},'dengeli':{t:'DENGELİ',ic:'⚖️',c1:'#2fc4a0',c2:'#127a64',fg:'#fff',st:1}};
+function splitKind(title){const m=/ · (Sıkı|Dengeli|Ultra)( \d+)?$/i.exec(title||'');if(!m)return {base:title,k:null};return {base:title.slice(0,m.index)+(m[2]||''),k:KIND[m[1].toLocaleLowerCase('tr')]};}
+function drawBadge(x,v,k,bx,by,cx,cy,cw){ // bx,by: right after title (baseline)
+ const grad=(x0,y0,x1,y1)=>{const g=x.createLinearGradient(x0,y0,x1,y1);g.addColorStop(0,k.c1);g.addColorStop(1,k.c2);return g;};
+ x.save();
+ if(v===1){x.font=F(900,28);const t=k.ic+' '+k.t,w=x.measureText(t).width+36,h=48,y=by-40;x.fillStyle=grad(bx,y,bx+w,y+h);rr(x,bx,y,w,h,24);x.fill();x.fillStyle='#fff';x.fillText(t,bx+18,y+34);}
+ else if(v===2){x.font=F(900,22);const t=k.ic+'  '+k.t.split('').join(' '),w=x.measureText(t).width+30,y=cy+174;x.fillStyle=grad(cx+PAD,y,cx+PAD+w,y);rr(x,cx+PAD,y-30,w,40,8);x.fill();x.fillStyle='#fff';x.fillText(t,cx+PAD+15,y-3);}
+ else if(v===3){x.beginPath();rr(x,cx,cy,cw,600,36);x.clip();x.translate(cx+cw,cy);x.rotate(Math.PI/4);x.fillStyle=grad(-150,40,150,100);x.fillRect(-170,58,340,58);x.font=F(900,28);x.fillStyle='#fff';x.textAlign='center';x.fillText(k.ic+' '+k.t,0,98);}
+ else if(v===4){x.font=F(900,28);const t=k.t,w=x.measureText(t).width+40,h=48,y=by-40;x.shadowColor=k.c1;x.shadowBlur=18;x.strokeStyle=k.c1;x.lineWidth=3;rr(x,bx,y,w,h,24);x.stroke();x.shadowBlur=0;x.fillStyle='rgba(0,0,0,.25)';rr(x,bx,y,w,h,24);x.fill();x.fillStyle='#fff';x.shadowColor=k.c1;x.shadowBlur=10;x.fillText(t,bx+20,y+34);}
+ else if(v===5){x.font=F(900,26);const w=x.measureText(k.t).width+78,h=52,y=by-42;x.fillStyle='#fff';rr(x,bx,y,w,h,26);x.fill();x.fillStyle=grad(bx,y,bx+52,y+52);x.beginPath();x.arc(bx+26,y+26,22,0,7);x.fill();x.font=F(400,22);x.textAlign='center';x.fillText(k.ic,bx+26,y+34);x.textAlign='left';x.font=F(900,26);x.fillStyle=k.c2;x.fillText(k.t,bx+58,y+36);}
+ else if(v===6){const sx=cx+cw-150,sy=cy+290;x.fillStyle=grad(sx-60,sy-60,sx+60,sy+60);x.beginPath();for(let i=0;i<24;i++){const a=i*Math.PI/12,r=i%2?54:62;x.lineTo(sx+r*Math.cos(a),sy+r*Math.sin(a));}x.closePath();x.fill();x.strokeStyle='rgba(255,255,255,.7)';x.lineWidth=3;x.beginPath();x.arc(sx,sy,44,0,7);x.stroke();x.textAlign='center';x.fillStyle='#fff';x.font=F(400,26);x.fillText(k.ic,sx,sy-6);x.font=F(900,k.t.length>5?15:19);x.fillText(k.t,sx,sy+24);}
+ else if(v===7){x.font=F(900,26);const w=x.measureText(k.t).width+64,h=48,y=by-40;x.fillStyle=grad(bx,y,bx+w,y);x.beginPath();x.moveTo(bx+20,y);x.lineTo(bx+w,y);x.lineTo(bx+w,y+h);x.lineTo(bx+20,y+h);x.lineTo(bx,y+h/2);x.closePath();x.fill();x.fillStyle='#fff';x.beginPath();x.arc(bx+18,y+h/2,5,0,7);x.fill();x.fillText(k.t,bx+34,y+34);}
+ else if(v===8){x.font=F(900,22);const w=x.measureText(k.t).width+24;const y=by-44;const tile=52;x.fillStyle=grad(bx,y,bx+tile,y+tile);rr(x,bx,y,tile,tile,14);x.fill();x.fillStyle='#fff';x.font=F(900,32);x.textAlign='center';x.fillText(k.t[0],bx+tile/2,y+38);x.textAlign='left';x.font=F(900,22);x.fillStyle=k.c1;x.fillText(k.t,bx+tile+10,y+34);}
+ else if(v===9){x.fillStyle=grad(cx+PAD,0,cx+cw-260,0);rr(x,cx+PAD,by+12,Math.min(bx-cx-PAD-18,cw-PAD*2-260),6,3);x.fill();x.font=F(900,24);const t=k.ic+' '+k.t;const w=x.measureText(t).width+28;x.fillStyle=grad(bx,by-38,bx+w,by);rr(x,bx,by-38,w,42,10);x.fill();x.fillStyle='#fff';x.fillText(t,bx+14,by-9);}
+ else if(v===10){x.font=F(900,26);const stars='★'.repeat(k.st)+'☆'.repeat(3-k.st),t=k.t+'  '+stars,w=x.measureText(t).width+36,h=48,y=by-40;x.fillStyle='#ffd21f';rr(x,bx,y,w,h,12);x.fill();x.fillStyle='#1a1400';x.fillText(k.t,bx+18,y+34);const tw=x.measureText(k.t+'  ').width;x.fillStyle=k.c2;x.fillText(stars,bx+18+tw,y+34);}
+ x.restore();}
 // ---------- A: Bilet ----------
 const pctTR=n=>'%'+(Math.round(n*10)/10).toLocaleString('tr-TR');
 function successLine(d){const n=d.won+d.lost;if(!n)return 'Sonuçlar bekleniyor'+(d.pending?` · ${d.pending} tahmin`:'');return `${d.won}/${n} tahmin tuttu · Kupon başarısı ${pctTR(d.won/n*100)}`+(d.pending?` · ${d.pending} bekliyor`:'');}
@@ -307,7 +324,7 @@ function ticket(d){
  x.fillStyle='#ffffff';rr(x,cx,cy,cw,ch,36);x.fill();
  x.save();rr(x,cx,cy,cw,headH,36);x.clip();x.fillStyle='#0e6b47';x.fillRect(cx,cy,cw,headH);pitch(x,cx,cy,cw,headH,.13);x.restore();
  brand2(x,cx+PAD-6,cy+34,false);
- x.font=F(800,58);x.fillStyle='#fff';x.fillText(fit(x,d.title,cw-PAD*2-260),cx+PAD,cy+oy+196);
+ {const sk=splitKind(d.title),v=3;x.font=F(800,58);x.fillStyle='#fff';const tt=fit(x,sk.base,cw-PAD*2-260);x.fillText(tt,cx+PAD,cy+oy+196);if(sk.k){const tw=x.measureText(tt).width,bw=sk.k.t.length*20+100,fits=cx+PAD+tw+18+bw<=cx+cw-280;if(fits||![1,4,5,7,8,9,10].includes(v))drawBadge(x,v,sk.k,cx+PAD+tw+18,cy+oy+196,cx,cy,cw);else{x.font=F(500,30);const dw=x.measureText(d.dateLabel+' · '+d.legs.length+' tahmin').width;drawBadge(x,v,sk.k,cx+PAD+dw+18,cy+oy+256,cx,cy,cw);}}}
  x.font=F(500,30);x.fillStyle='#cfe8da';x.fillText(d.dateLabel+' · '+d.legs.length+' tahmin',cx+PAD,cy+oy+246);
  // success pill
  const sl=successLine(d);x.font=F(800,30);const slw=Math.min(x.measureText(sl).width+40,cw-PAD*2);x.fillStyle='#ffd21f';rr(x,cx+PAD,cy+oy+276,slw,54,27);x.fill();x.fillStyle='#221a00';x.fillText(fit(x,sl,slw-40),cx+PAD+20,cy+oy+313);
@@ -1046,7 +1063,7 @@ function couponSheet(){
  return h+`</div></div>`;
 }
 
-const VERSION='5.6.1',VERSION_DATE='3 Aralık 2026';
+const VERSION='5.6.2',VERSION_DATE='3 Aralık 2026';
 const icons={filter:'<path d="M4 5h16l-6 7v6l-4 2v-8z"/>',presets:'<path d="M6 3h12v18l-6-4-6 4z"/>',analysis:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',coupons:'<path d="M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4z"/><path d="M9 7v10" stroke-dasharray="2 2"/>',daily:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 15h3"/>'};
 function banner(){
  const t=st.tab,cnt=k=>st.coupons.filter(c=>(c.result?.status||'pending')===k).length;
