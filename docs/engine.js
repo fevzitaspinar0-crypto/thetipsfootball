@@ -1183,7 +1183,8 @@ export function tipHistory(S,f,pick){
 }
 export function autoPick(P,result,count,A,firstOnly,opt={}){
  const method=opt.method==='history'?'history':'profile',mode=opt.mode==='ultra'&&method==='history'?'ultra':opt.mode==='safe'||opt.mode==='ultra'?'safe':'balanced',S=opt.S;
- if(method==='history')return autoPickHistory(S,result,count,firstOnly,mode,P,Number.isFinite(opt.minW)?opt.minW:null);
+ const minFit=Number.isFinite(opt.minFit)?opt.minFit:null;
+ if(method==='history')return autoPickHistory(S,result,count,firstOnly,mode,P,Number.isFinite(opt.minW)?opt.minW:null,minFit);
  const listed=new Map(result.listMatches.map(m=>[m.id,m]));
  const k=p=>p.market+'/'+p.predicted;
  const twoOK=P.two.n>=3&&pctS(P.two.won,P.two.n)>=pctS(P.one.won,P.one.n)-2;
@@ -1191,7 +1192,7 @@ export function autoPick(P,result,count,A,firstOnly,opt={}){
  for(const m of result.matches){if(!listed.has(m.id))continue;
   const fp=listed.get(m.id).firstPick;
   const opts=firstOnly?(fp?[(m.couponPicks??m.selections).find(p=>k(p)===k(fp))||fp]:[]):(m.couponPicks??m.selections).filter(p=>!p.locked&&listed.get(m.id).couponPicks?.some(q=>k(q)===k(p))||(!p.locked&&!listed.get(m.id).couponPicks&&k(p)===k(listed.get(m.id).firstPick)));
-  const est=opts.map(p=>({pick:p,key:k(p),fit:p.conditionFit?.score??m.fit.score,...tipEstimate(P,p,p.conditionFit?.score??m.fit.score,A)})).sort((a,b)=>b.p-a.p||b.fit-a.fit||(b.pick.trust??-1)-(a.pick.trust??-1));
+  const est=opts.map(p=>({pick:p,key:k(p),fit:p.conditionFit?.score??m.fit.score,...tipEstimate(P,p,p.conditionFit?.score??m.fit.score,A)})).filter(e=>minFit===null||(Number.isFinite(e.fit)&&e.fit>=minFit)).sort((a,b)=>b.p-a.p||b.fit-a.fit||(b.pick.trust??-1)-(a.pick.trust??-1));
   if(est.length)cands.push({m,est});}
  cands.sort((a,b)=>b.est[0].p-a.est[0].p||b.m.fit.score-a.m.fit.score);
  const pool=mode==='safe'?cands.filter(c=>c.est[0].p>=75):cands;
@@ -1201,19 +1202,19 @@ export function autoPick(P,result,count,A,firstOnly,opt={}){
   picks[c.m.id]=sel.map(x=>x.key);
   const order=(c.m.couponPicks??c.m.selections??[]).map(k);
   sel.forEach((x,i)=>{const r=order.indexOf(x.key)+1;reasons[c.m.id+'|'+x.key]=`${r?r+'. tahmin · ':''}Tahmini başarı %${trn(x.p)} — ${x.parts.map(q=>q.txt).join(' · ')}${i===1?' · karnede 2 tahminli maçlar da başarılı olduğu için ikinci tahmin eklendi':''}`;});}
- return {picks,reasons,available:cands.length,count:chosen.length,twoOK,method,mode,safeShort:mode==='safe'&&chosen.length<count,order:chosen.map(c=>c.m.id),scores:Object.fromEntries(chosen.map(c=>[c.m.id,`tahmini başarı %${trn(c.est[0].p)}`]))};
+ return {picks,reasons,available:cands.length,count:chosen.length,twoOK,method,mode,minFit,safeShort:(mode==='safe'||minFit!==null)&&chosen.length<count,order:chosen.map(c=>c.m.id),scores:Object.fromEntries(chosen.map(c=>[c.m.id,`tahmini başarı %${trn(c.est[0].p)}`]))};
 }
-function autoPickHistory(S,result,count,firstOnly,mode,P,minW=null){
+function autoPickHistory(S,result,count,firstOnly,mode,P,minW=null,minFit=null){
  const listed=new Map(result.listMatches.map(m=>[m.id,m]));
  const k=p=>p.market+'/'+p.predicted,cands=[];
  for(const m of result.matches){if(!listed.has(m.id))continue;const L=listed.get(m.id),fp=L.firstPick;
   const opts=firstOnly?(fp?[(m.couponPicks??m.selections).find(p=>k(p)===k(fp))||fp]:[]):(m.couponPicks??m.selections).filter(p=>!p.locked&&(L.couponPicks?L.couponPicks.some(q=>k(q)===k(p)):k(p)===k(fp)));
   const order=(m.couponPicks??m.selections??[]).map(k);
-  const est=opts.map(p=>{const h=tipHistory(S,m,p),fit=p.conditionFit?.score??m.fit.score;
+  const est=opts.map(p=>{const h=tipHistory(S,m,p),fit=p.conditionFit?.score??m.fit?.score;
     const by=Object.fromEntries(h.all.map(x=>[x.scope,x])),uok=mode==='ultra'&&archiveHistoryScopes.every(sc=>by[sc]&&by[sc].samples>=ultraRules[sc].samples&&by[sc].rate>=ultraRules[sc].rate);
     const base=mode==='ultra'?(uok?Math.round(archiveHistoryScopes.reduce((a,sc)=>a+by[sc].wilson,0)/4*10)/10:null):h.best?h.best.wilson:null;
-    const kp=P&&base!==null?tipEstimate(P,p,fit):null;return {pick:p,key:k(p),rank:order.indexOf(k(p))+1,h,by,kp,base,score:base===null?0:(kp?Math.round((base*.7+kp.p*.3)*10)/10:base)};})
-   .filter(e=>e.base!==null).filter(e=>mode!=='safe'||(e.h.best.samples>=10&&e.h.best.wilson>=60)).filter(e=>minW===null||e.base>=minW)
+    const kp=P&&base!==null?tipEstimate(P,p,fit):null;return {pick:p,key:k(p),rank:order.indexOf(k(p))+1,h,by,kp,base,fit,score:base===null?0:(kp?Math.round((base*.7+kp.p*.3)*10)/10:base)};})
+   .filter(e=>e.base!==null).filter(e=>mode!=='safe'||(e.h.best.samples>=10&&e.h.best.wilson>=60)).filter(e=>minW===null||e.base>=minW).filter(e=>minFit===null||(Number.isFinite(e.fit)&&e.fit>=minFit))
    .sort((a,b)=>b.score-a.score||b.h.best.samples-a.h.best.samples||(b.pick.trust??-1)-(a.pick.trust??-1));
   if(est.length)cands.push({m,est});}
  cands.sort((a,b)=>b.est[0].score-a.est[0].score||b.m.fit.score-a.m.fit.score);
@@ -1222,7 +1223,7 @@ function autoPickHistory(S,result,count,firstOnly,mode,P,minW=null){
  for(const c of chosen){const e=c.est[0];picks[c.m.id]=[e.key];
   const others=e.h.all.filter(x=>x.scope!==e.h.best.scope);
   reasons[c.m.id+'|'+e.key]=mode==='ultra'?`${e.rank?e.rank+'. tahmin · ':''}4 ölçütte de başarılı (ortalama Wilson %${trn(e.base)}) — ${archiveHistoryScopes.map(sc=>'✓ '+line(e.by[sc])).join(' · ')}`:`${e.rank?e.rank+'. tahmin · ':''}En güçlü geçmiş — ${line(e.h.best)}${others.length?' · Diğer: '+others.map(line).join(' · '):''}${e.kp?` · Karne (%30 katkı): tahmini başarı %${trn(e.kp.p)} — ${e.kp.parts.map(q=>q.txt).join(' · ')}`:''}`;}
- return {picks,reasons,available:cands.length,count:chosen.length,twoOK:false,method:'history',mode,safeShort:(mode!=='balanced'||minW!==null)&&chosen.length<count,minW,order:chosen.map(c=>c.m.id),scores:Object.fromEntries(chosen.map(c=>[c.m.id,c.est[0].kp?`puan %${trn(c.est[0].score)}`:mode==='ultra'?`ort. Wilson %${trn(c.est[0].base)}`:`Wilson %${trn(c.est[0].h.best.wilson)}`]))};
+ return {picks,reasons,available:cands.length,count:chosen.length,twoOK:false,method:'history',mode,safeShort:(mode!=='balanced'||minW!==null||minFit!==null)&&chosen.length<count,minW,minFit,order:chosen.map(c=>c.m.id),scores:Object.fromEntries(chosen.map(c=>[c.m.id,c.est[0].kp?`puan %${trn(c.est[0].score)}`:mode==='ultra'?`ort. Wilson %${trn(c.est[0].base)}`:`Wilson %${trn(c.est[0].h.best.wilson)}`]))};
 }
 
 // "Geçmişte dene" records for the auto pick (optional second source; no Trust in past days).
@@ -1301,4 +1302,25 @@ export function extraSuggestions(settled,settings,base){
  for(const c of cands.slice(0,3)){const scopes={...scopes0,[c.sc]:c.th},lab=archiveHistoryLabels[c.sc];
   out.push({kind:'hist',scope:c.sc,text:c.cur?`“${lab}” ölçütü: ${histMetricLabel[c.m]} ${histVal(c.m,c.cur[c.m]||0)} → ${histVal(c.m,c.t)} yap`:`“${lab}” ölçütünü ekle: ${histMetricLabel[c.m]} en az ${histVal(c.m,c.t)}`,before:base,after:c.k,wBefore:wBase,wAfter:c.w,removedLost:c.rl,removedWon:base.won-c.k.won,weak:weakOf(c.k,c.rl),historyScopes:scopes});}
  return out;
+}
+
+// ---- Günlük Takip kaydını otomatik seçime uygun sahte arama sonucuna çevir ----
+export function dailyAsResult(doc){
+ const matches=[],listMatches=[];
+ (doc.legs||[]).forEach((leg,i)=>{const f=leg.fixture||{},sc=leg.score??null;
+  const fp={market:leg.selection.market,predicted:leg.selection.predicted,label:leg.selection.label,trust:leg.selection.trust??null,conditionFit:{score:sc}};
+  const sels=[fp,...(leg.others||[]).map(o=>({market:o.market,predicted:o.predicted,label:o.label,trust:o.trust??null,conditionFit:{score:o.fit??sc},...(o.locked?{locked:true}:{})}))];
+  const m={id:'d'+i,legKey:leg.key,home:f.home,away:f.away,date:f.date,url:f.url,league:f.league,fit:{score:sc,matched:leg.full?1:0,total:1},selections:sels};
+  matches.push(m);listMatches.push({id:m.id,firstPick:fp,couponPicks:sels.filter(p=>!p.locked)});});
+ return {matches,listMatches};
+}
+export function dailyOutcome(doc,res,picks){
+ const out=[];let won=0,lost=0,pend=0;
+ for(const [id,keys] of Object.entries(picks)){const m=res.matches.find(x=>x.id===id);if(!m)continue;const r=doc.result?.matches?.[m.legKey];
+  for(const key of keys){const p=m.selections.find(q=>q.market+'/'+q.predicted===key);let st='pending';
+   if(r&&Number.isInteger(r.home)&&Number.isInteger(r.away)){try{st=evaluateFootPick(p.market,p.predicted,r.home,r.away)?'won':'lost';}catch{st='pending';}}
+   if(st==='won')won++;else if(st==='lost')lost++;else pend++;
+   out.push({id,key,match:m,pick:p,status:st,score:r&&Number.isInteger(r.home)?`${r.home}-${r.away}`:null});}}
+ const status=lost?'lost':pend?'pending':out.length?'won':'none';
+ return {legs:out,won,lost,pend,status};
 }
