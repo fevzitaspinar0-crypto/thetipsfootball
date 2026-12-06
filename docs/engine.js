@@ -989,8 +989,8 @@ const PKCACHE=new Map();
 export function suggestionPackages(items,settings){
  const ck=JSON.stringify(settings||null)+'#'+items.map(i=>i.key+':'+i.status+':'+i.type).join('|');if(PKCACHE.has(ck))return PKCACHE.get(ck);
  const res=suggestionPackages0(items,settings);if(PKCACHE.size>40)PKCACHE.clear();PKCACHE.set(ck,res);return res;}
-function suggestionPackages0(items,settings){
- const settled=items.filter(i=>i.status!=='pending'),base=count(settled);
+function suggestionPackages0(items,settings,opt={}){
+ const settled=items.filter(i=>i.status!=='pending'),base=count(settled);const BW=opt.beam||250,XBW=opt.beam?Math.min(opt.beam,200):200;
  if(base.n<3)return [];
  const filter=settings?.filter||{rules:[]},rules0=filter.rules||[];
  const baseTypes=cleanTypes(settings?.excludeTypes),baseTrust=settings?.historyFilter?.minTrust;
@@ -1015,7 +1015,7 @@ function suggestionPackages0(items,settings){
  const keep=(st,i)=>(st.minScore===baseMin||!Number.isFinite(i.score)||i.score>=st.minScore)&&archiveHistoryScopes.every(sc=>st.scopes[sc]===scopes0[sc]||histPass(i.hist?.[sc],st.scopes[sc]))&&st.rules.every((r,ri)=>ri<rules0.length&&r===rules0[ri]?true:ruleOK(i.values[r.metric],r))&&(st.minTrust===undefined||st.minTrust===baseTrust||(Number.isInteger(i.trust)&&i.trust>=st.minTrust))&&!st.types.includes(i.type);
  const clone=st=>({rules:[...st.rules],minTrust:st.minTrust,types:[...st.types],minScore:st.minScore,scopes:{...st.scopes}});
  const make=(minWonShare,name,desc)=>{
-  let st={rules:[...rules0],minTrust:baseTrust,types:[...baseTypes],minScore:baseMin,scopes:{...scopes0}},cur=count(settled),texts=[],slots=new Set();
+  let st={rules:[...rules0],minTrust:baseTrust,types:[...baseTypes],minScore:baseMin,scopes:{...scopes0}},cur=count(settled),texts=[],slots=new Set(),steps=[];
   for(let step=0;step<6;step++){
    let best=null;
    for(const c of cands){if(slots.has(c.slot))continue;const nx=clone(st);c.apply(nx);const kept=settled.filter(i=>keep(nx,i)),k=count(kept);
@@ -1024,12 +1024,12 @@ function suggestionPackages0(items,settings){
     const w=wl(k.won,k.n);if(w<=wl(cur.won,cur.n)+0.5)continue;
     if(!best||w>best.w||(w===best.w&&k.n>best.k.n))best={c,nx,k,w};}
    if(!best)break;
-   st=best.nx;cur=best.k;texts.push(best.c.text);slots.add(best.c.slot);
+   st=best.nx;cur=best.k;texts.push(best.c.text);slots.add(best.c.slot);steps.push(best.c);
   }
   if(!texts.length)return null;
   const removedLost=(base.n-base.won)-(cur.n-cur.won),removedWon=base.won-cur.won;
   const newFilter={...filter,rules:st.rules};
-  return {name,desc,changes:texts,before:base,after:cur,wBefore:wl(base.won,base.n),wAfter:wl(cur.won,cur.n),removedLost,removedWon,weak:base.n<20||cur.n<10||removedLost<2,
+  return {name,desc,changes:texts,steps,state:st,before:base,after:cur,wBefore:wl(base.won,base.n),wAfter:wl(cur.won,cur.n),removedLost,removedWon,weak:base.n<20||cur.n<10||removedLost<2,
    filter:validateArchiveFilter(newFilter)?newFilter:filter,minTrust:st.minTrust,excludeTypes:st.types,minScore:st.minScore,historyScopes:st.scopes,trustChanged:st.minTrust!==baseTrust,typesChanged:st.types.length!==baseTypes.length};
  };
  const a=make(0.85,'Dengeli','Tutanların çoğunu korur, en belirgin zayıf noktaları eler.');
@@ -1038,6 +1038,8 @@ function suggestionPackages0(items,settings){
  if(b&&(!a||b.changes.join('|')!==a.changes.join('|')))out.push(b);
  const u=ultra();if(u&&!out.some(x=>x.changes.join('|')===u.changes.join('|')))out.push(u);
  try{const x=xxl();if(x)out.push(x);}catch(e){}
+ try{const x=lossPk();if(x)out.push(x);}catch(e){}
+ Object.defineProperty(out,'keep',{value:keep,enumerable:false});
  return out;
  // Ultra: beam search over all candidate combinations for 100% (no lost left), keeping most won
  function ultra(){
@@ -1065,16 +1067,41 @@ function suggestionPackages0(items,settings){
    if(!nextMap.size)break;
    const lvl=[...nextMap.values()].sort((a,b)=>better(a,b)?-1:better(b,a)?1:0);
    for(const s of lvl.slice(0,3))if(!best||better(s,best))best=s;
-   beam=lvl.filter(s=>s.k.n>s.k.won).slice(0,250);if(!beam.length)break;
+   beam=lvl.filter(s=>s.k.n>s.k.won).slice(0,BW);if(!beam.length)break;
   }
   if(!best)return null;
   const stF=clone(st0);for(const ci of best.ids)C[ci].c.apply(stF);
   const cur=count(settled.filter(i=>keep(stF,i))),texts=best.ids.map(ci=>C[ci].c.text);
   const perfect=cur.won===cur.n,removedLost=(base.n-base.won)-(cur.n-cur.won),removedWon=base.won-cur.won;
   const newFilter={...filter,rules:stF.rules};
-  return {name:'Ultra',ultra:true,perfect,desc:perfect?'Kuponlarında tutmayan hiçbir tahmin kalmaz (100/100); bunu tutanlardan en az kayıpla yapan birleşim seçildi.':`%100’e ulaşan bir birleşim bulunamadı; en yakını: ${cur.n-cur.won} tutmayan kalıyor.`,changes:texts,before:base,after:cur,wBefore:wl(base.won,base.n),wAfter:wl(cur.won,cur.n),removedLost,removedWon,weak:base.n<20||cur.n<10||removedLost<2,
+  return {name:'Ultra',ultra:true,perfect,steps:best.ids.map(ci=>C[ci].c),state:stF,desc:perfect?'Kuponlarında tutmayan hiçbir tahmin kalmaz (100/100); bunu tutanlardan en az kayıpla yapan birleşim seçildi.':`%100’e ulaşan bir birleşim bulunamadı; en yakını: ${cur.n-cur.won} tutmayan kalıyor.`,changes:texts,before:base,after:cur,wBefore:wl(base.won,base.n),wAfter:wl(cur.won,cur.n),removedLost,removedWon,weak:base.n<20||cur.n<10||removedLost<2,
    filter:validateArchiveFilter(newFilter)?newFilter:filter,minTrust:stF.minTrust,excludeTypes:stF.types,minScore:stF.minScore,historyScopes:stF.scopes,trustChanged:stF.minTrust!==baseTrust,typesChanged:stF.types.length!==baseTypes.length};
  }
+ // Kayıp analizi: greedy, explains losers step by step
+ function lossPk(){
+  const lost0=settled.filter(i=>i.status!=='won');if(lost0.length<2||base.won<3)return null;
+  const need=Math.max(2,Math.ceil(base.won*0.5)),lossShare=lost0.length/settled.length;
+  let st=clone({rules:[...rules0],minTrust:baseTrust,types:[...baseTypes],minScore:baseMin,scopes:{...scopes0}}),kept=settled.slice(),slots=new Set(),steps=[],detail=[];
+  const nm=i=>({match:`${i.leg?.fixture?.home??'?'} – ${i.leg?.fixture?.away??'?'}`,label:i.label||'',score:Number.isInteger(i.res?.home)&&Number.isInteger(i.res?.away)?`${i.res.home}-${i.res.away}`:'',date:i.leg?.fixture?.date||null});
+  for(let step=0;step<5;step++){
+   const remL=kept.filter(i=>i.status!=='won').length;if(!remL)break;
+   let best=null;
+   for(const c of cands){if(slots.has(c.slot))continue;const nx=clone(st);c.apply(nx);const k2=kept.filter(i=>keep(nx,i)),rem=kept.filter(i=>!keep(nx,i));
+    const L=rem.filter(i=>i.status!=='won').length,W=rem.length-L,won2=k2.filter(i=>i.status==='won').length;
+    if(L<Math.max(step?1:2,Math.ceil(remL*0.15))||won2<need)continue;
+    if(L/(L+W)<Math.max(0.35,lossShare*2)||W>L*2)continue;
+    const sc=L-0.5*W;if(!best||sc>best.sc||(sc===best.sc&&W<best.W))best={c,nx,k2,rem,L,W,sc};}
+   if(!best)break;
+   st=best.nx;kept=best.k2;slots.add(best.c.slot);steps.push(best.c);
+   detail.push({text:best.c.text,lost:best.L,won:best.W,remLost:remL,losers:best.rem.filter(i=>i.status!=='won').map(nm)});
+  }
+  if(!steps.length)return null;
+  const cur=count(kept),surprises=kept.filter(i=>i.status!=='won').map(nm),removedLost=(base.n-base.won)-(cur.n-cur.won),removedWon=base.won-cur.won,newFilter={...filter,rules:st.rules};
+  return {name:'Kayıp analizi',loss:true,desc:`Tutmayanların neden tutmadığını adım adım ölçer; her adımda en çok tutmayanı açıklayan, en az tutanı kaybettiren değişikliği seçer. ${lost0.length} tutmayandan ${removedLost} tanesi açıklandı${surprises.length?`, ${surprises.length} tanesi sürpriz sonuç sayıldı`:''}.`,
+   changes:steps.map(c=>c.text),steps,state:st,detail,surprises,lostAll:lost0.length,before:base,after:cur,wBefore:wl(base.won,base.n),wAfter:wl(cur.won,cur.n),removedLost,removedWon,weak:base.n<20||cur.n<10||removedLost<2,
+   filter:validateArchiveFilter(newFilter)?newFilter:filter,minTrust:st.minTrust,excludeTypes:st.types,minScore:st.minScore,historyScopes:st.scopes,trustChanged:st.minTrust!==baseTrust,typesChanged:st.types.length!==baseTypes.length};
+ }
+
  // XXL Ultra: loss-reason analysis + beam search seeded by reasons, with time-split validation
  function xxl(){
   const st0=clone({rules:[...rules0],minTrust:baseTrust,types:[...baseTypes],minScore:baseMin,scopes:{...scopes0}});
@@ -1105,30 +1132,19 @@ function suggestionPackages0(items,settings){
     if(!nextMap.size)break;
     const lvl=[...nextMap.values()].sort((a,b)=>better(a,b)?-1:better(b,a)?1:0);
     if(!best||better(lvl[0],best))best=lvl[0];
-    beam=lvl.filter(s=>s.k.n>s.k.won).slice(0,200);if(!beam.length)break;
+    beam=lvl.filter(s=>s.k.n>s.k.won).slice(0,XBW);if(!beam.length)break;
    }
    if(best&&score(best.k)<=score(b)+0.5)best=null;
    return {b,bl,best,reasons};
   };
   const F=run(settled);if(!F||!F.best)return null;
   const stOf=ids=>{const x=clone(st0);for(const ci of ids)cands[ci].apply(x);return x;};
-  // validation: learn on older 70%, test on newest 30%
-  let valid={few:true};
-  if(settled.length>=30){
-   const srt=[...settled].sort((a,b)=>String(a.leg?.fixture?.date||'').localeCompare(String(b.leg?.fixture?.date||'')));
-   const cut=Math.floor(srt.length*0.7),train=srt.slice(0,cut),test=srt.slice(cut);
-   const T=run(train);
-   if(T&&T.best){const stT=stOf(T.best.ids),tb=count(test),ta=count(test.filter(i=>keep(stT,i))),trB=count(train),trA=T.best.k;
-    const rT=ta.n?ta.won/ta.n*100:0,rB=tb.n?tb.won/tb.n*100:0,rTr=trA.n?trA.won/trA.n*100:0;
-    valid={trainBefore:trB,trainAfter:trA,testBefore:tb,testAfter:ta,changes:T.best.ids.map(ci=>cands[ci].text),risk:!ta.n||rT<rB+1||rTr-rT>15,
-     from:train[0]?.leg?.fixture?.date||null,split:test[0]?.leg?.fixture?.date||null,to:test[test.length-1]?.leg?.fixture?.date||null};}
-   else valid={none:true,trainBefore:count(train),testBefore:count(test)};
-  }
+  const valid=null;
   const stF=stOf(F.best.ids),cur=count(settled.filter(i=>keep(stF,i))),texts=F.best.ids.map(ci=>cands[ci].text);
   const removedLost=(base.n-base.won)-(cur.n-cur.won),removedWon=base.won-cur.won,newFilter={...filter,rules:stF.rules};
   const reasons=F.reasons.map(r=>({text:r.c.text,lost:r.L,lostAll:F.bl,won:r.Wr,wonAll:F.b.won,used:F.best.ids.includes(r.ci)}));
   return {name:'XXL Ultra',xxl:true,desc:'Önce tutmayanların en çok hangi değerlerde toplandığına bakar, filtre değerlerini buna göre değiştirir; üstüne Ultra gibi bütün birleşimleri arar. En dengeli sonucu (Wilson alt sınırı en yüksek, tutanların en az yarısı korunur) önerir.',
-   changes:texts,reasons,valid,before:base,after:cur,wBefore:wl(base.won,base.n),wAfter:wl(cur.won,cur.n),removedLost,removedWon,weak:base.n<20||cur.n<10||removedLost<2||!!valid.risk,
+   changes:texts,steps:F.best.ids.map(ci=>cands[ci]),state:stF,reasons,before:base,after:cur,wBefore:wl(base.won,base.n),wAfter:wl(cur.won,cur.n),removedLost,removedWon,weak:base.n<20||cur.n<10||removedLost<2,
    filter:validateArchiveFilter(newFilter)?newFilter:filter,minTrust:stF.minTrust,excludeTypes:stF.types,minScore:stF.minScore,historyScopes:stF.scopes,trustChanged:stF.minTrust!==baseTrust,typesChanged:stF.types.length!==baseTypes.length};
  }
 }
@@ -1385,4 +1401,43 @@ export function dailyOutcome(doc,res,picks){
    out.push({id,key,match:m,pick:p,status:st,score:r&&Number.isInteger(r.home)?`${r.home}-${r.away}`:null});}}
  const status=lost?'lost':pend?'pending':out.length?'won':'none';
  return {legs:out,won,lost,pend,status};
+}
+
+// ---- Sınama (time split) and Kararlılık (bootstrap) for suggestion packages ----
+const pkDate=i=>String(i.leg?.fixture?.date||'');
+export function packageValidation(items,settings,opt={}){
+ const settled=items.filter(i=>i.status!=='pending');if(settled.length<30)return {few:true,n:settled.length};
+ const srt=[...settled].sort((a,b)=>pkDate(a).localeCompare(pkDate(b))),cut=Math.floor(srt.length*0.7),train=srt.slice(0,cut),test=srt.slice(cut);
+ const T=suggestionPackages0(train,settings,{beam:opt.beam||120}),keep=T.keep,tb=count(test),trB=count(train),res={};
+ for(const p of T){const ta=count(test.filter(i=>keep(p.state,i))),rT=ta.n?ta.won/ta.n*100:0,rB=tb.n?tb.won/tb.n*100:0,rTr=p.after.n?p.after.won/p.after.n*100:0;
+  res[p.name]={trainBefore:trB,trainAfter:p.after,testBefore:tb,testAfter:ta,changes:p.changes,risk:!ta.n||rT<rB+1||rTr-rT>15};}
+ return {from:pkDate(train[0])||null,split:pkDate(test[0])||null,to:pkDate(test[test.length-1])||null,trainN:train.length,testN:test.length,res};
+}
+export function stabilityRun(items,settings,seed,opt={}){
+ const settled=items.filter(i=>i.status!=='pending');let x=(seed*2654435761)>>>0||1;const rnd=()=>{x^=x<<13;x>>>=0;x^=x>>>17;x^=x<<5;x>>>=0;return x/4294967296;};
+ const sample=Array.from({length:settled.length},()=>settled[Math.floor(rnd()*settled.length)]);
+ const P=suggestionPackages0(sample,settings,{beam:opt.beam||60}),out={};
+ for(const p of P)out[p.name]=p.steps.map(c=>({slot:c.slot,text:c.text,apply:c.apply}));
+ return out;
+}
+export function stabilitySummary(items,settings,pk,runs){
+ const settled=items.filter(i=>i.status!=='pending'),R=runs.length;if(!R)return null;
+ const keep=suggestionPackages(items,settings).keep;
+ const filter=settings?.filter||{rules:[]},st0=()=>({rules:[...(filter.rules||[])],minTrust:settings?.historyFilter?.minTrust,types:[...cleanTypes(settings?.excludeTypes)],minScore:settings?.minScore,scopes:{...(settings?.historyFilter?.scopes||{})}});
+ const removed=apply=>{const s=st0();apply(s);return new Set(settled.filter(i=>!keep(s,i)));};
+ const jac=(a,b)=>{let n=0;for(const v of a)if(b.has(v))n++;const u=a.size+b.size-n;return u?n/u:0;};
+ const anyRun=new Map();for(const r of runs)for(const name in r)for(const c of r[name])if(!anyRun.has(c.slot))anyRun.set(c.slot,c);
+ const remCache=new Map(),remOf=c=>{if(!remCache.has(c.slot))remCache.set(c.slot,removed(c.apply));return remCache.get(c.slot);};
+ const res={},overall=new Map();
+ for(const p of pk){const per=[];
+  for(const c of p.steps||[]){const hit=runs.filter(r=>(r[p.name]||[]).some(x=>x.slot===c.slot)).length;
+   // alternative: slot most often present in runs where c.slot absent, with strong overlap
+   const alt=new Map();for(const r of runs){const ls=r[p.name]||[];if(ls.some(x=>x.slot===c.slot))continue;for(const x of ls)if(!(p.steps||[]).some(y=>y.slot===x.slot))alt.set(x.slot,(alt.get(x.slot)||0)+1);}
+   let altBest=null;const mine=remOf(c);
+   for(const [slot,n] of [...alt.entries()].sort((a,b)=>b[1]-a[1]).slice(0,6)){const ac=anyRun.get(slot);if(!ac)continue;const j=jac(mine,remOf(ac));if(j>=0.5){altBest={text:ac.text,slot,n,j};break;}}
+   const grp=altBest?runs.filter(r=>(r[p.name]||[]).some(x=>x.slot===c.slot||x.slot===altBest.slot)).length:hit;
+   const e={text:c.text,slot:c.slot,s:Math.round(hit/R*100),alt:altBest?{text:altBest.text,g:Math.round(grp/R*100)}:null};per.push(e);
+   const o=overall.get(c.slot);if(!o||e.s>o.s)overall.set(c.slot,{text:c.text,s:e.s,pk:p.name});}
+  res[p.name]=per;}
+ return {runs:R,res,top:[...overall.values()].sort((a,b)=>b.s-a.s).slice(0,5)};
 }
