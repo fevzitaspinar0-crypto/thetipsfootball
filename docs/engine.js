@@ -612,7 +612,7 @@ export function accountFootRows(data,now=Date.now()){
  const rows=[],rejected=[];
  if(expired)return {rows,capturedAt:data?.capturedAt||null,expired,observed:data?.rows?.length||0,rejected};
  for(const raw of data.rows||[]){
-  if(!Array.isArray(raw)||![8,9].includes(raw.length))continue;const [home,away,date,path,league,result,goals,btts,trusts]=raw;
+  if(!Array.isArray(raw)||![8,9,10].includes(raw.length))continue;const [home,away,date,path,league,result,goals,btts,trusts]=raw;
   if([home,away,date,path].some(x=>typeof x!=='string'||!x.length)||!/(?:Z|[+-]\d{2}:\d{2})$/i.test(date)||!Number.isFinite(Date.parse(date))||Date.parse(date)<=now||Date.parse(date)<=captured)continue;
   const stamp=path.match(/^\/predictions\/[a-z0-9-]+-(\d{4}-\d{2}-\d{2})\/$/)?.[1];
   if(!stamp||!Number.isFinite(Date.parse(stamp))||Math.abs(Date.parse(stamp)-Date.parse(date.slice(0,10)))>86400000){rejected.push({home,away,date,reason:'Kaynak bağlantısındaki tarih ile başlama tarihi çelişiyor.'});continue;}
@@ -798,12 +798,13 @@ export function manualScore(c,previous,key,home,away,now=Date.now()){
 // v3: page upload helpers. A saved FootInsights predictions page → snapshot rows in lib/foot-account-data.json format.
 export function cleanFootHtml(html){return html.replace(/­|&shy;/g,'');}
 export function pageLeagues(html){const lg=new Map();for(const sec of html.split(/<section\b/).slice(1)){const n=sec.match(/<h3 class="n">([^<]*)<\/h3>/)?.[1];if(!n)continue;for(const m of sec.matchAll(/href="(\/predictions\/[a-z0-9-]+\/)"/g))if(!lg.has(m[1]))lg.set(m[1],unescapeHtml(n).trim());}return lg;}
+export function pageOdds(html){const out=new Map();for(const m of html.matchAll(/<a href="(\/predictions\/[a-z0-9-]+-\d{4}-\d{2}-\d{2}\/)"[^>]*class="prow[^"]*"[^>]*>([\s\S]*?)<\/a>/g)){if(out.has(m[1]))continue;const o={};for(const c of m[2].split('<span class="xcell ').slice(1)){const k=c.match(/^(mw|goals|btts)\b/)?.[1],v=c.match(/class="x-odd">(\d{1,3}(?:\.\d{1,3})?)</)?.[1];if(k&&v&&+v>1)o[k==='mw'?'result':k]=+v;}if(Object.keys(o).length)out.set(m[1],o);}return out;}
 export function snapshotFromPage(rawHtml,capturedAt){
- const html=cleanFootHtml(rawHtml),page=parseFootInsights(html),lg=pageLeagues(html);
+ const html=cleanFootHtml(rawHtml),page=parseFootInsights(html),lg=pageLeagues(html),od=pageOdds(html);
  const kind=m=>m==='1x2'||m==='dc'?'result':m==='btts'?'btts':'goals';
  const rows=page.rows.map(r=>{const path=new URL(r.url).pathname,by={},trust={};for(const s of r.selections){by[kind(s.market)]=s.sourceLabel;if(Number.isInteger(s.trust))trust[kind(s.market)]=s.trust;}
-  return [r.home,r.away,r.date,path,r.league??lg.get(path)??null,by.result??null,by.goals??null,by.btts??null,trust];});
- return {capturedAt,meta:{mode:'saved signed-in page',source:'https://footinsights.com/predictions/',locked:page.locked},rows,stats:{matches:rows.length,selections:page.rows.reduce((n,r)=>n+r.selections.length,0),withTrust:page.rows.reduce((n,r)=>n+r.selections.filter(s=>Number.isInteger(s.trust)).length,0),locked:page.locked}};
+  const o=od.get(path),oo={};if(o)for(const k of Object.keys(by))if(by[k]&&o[k])oo[k]=o[k];return [r.home,r.away,r.date,path,r.league??lg.get(path)??null,by.result??null,by.goals??null,by.btts??null,trust,...(Object.keys(oo).length?[oo]:[])];});
+ return {capturedAt,meta:{mode:'saved signed-in page',source:'https://footinsights.com/predictions/',locked:page.locked},rows,stats:{matches:rows.length,selections:page.rows.reduce((n,r)=>n+r.selections.length,0),withTrust:page.rows.reduce((n,r)=>n+r.selections.filter(s=>Number.isInteger(s.trust)).length,0),withOdds:rows.reduce((n,r)=>n+Object.keys(r[9]||{}).length,0),locked:page.locked}};
 }
 // HTML inside a Safari .webarchive (binary plist keeps the main page bytes unchanged)
 export function htmlFromWebArchive(bytes){
