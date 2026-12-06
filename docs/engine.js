@@ -1032,12 +1032,13 @@ function suggestionPackages0(items,settings,opt={}){
   return {name,desc,changes:texts,steps,state:st,before:base,after:cur,wBefore:wl(base.won,base.n),wAfter:wl(cur.won,cur.n),removedLost,removedWon,weak:base.n<20||cur.n<10||removedLost<2,
    filter:validateArchiveFilter(newFilter)?newFilter:filter,minTrust:st.minTrust,excludeTypes:st.types,minScore:st.minScore,historyScopes:st.scopes,trustChanged:st.minTrust!==baseTrust,typesChanged:st.types.length!==baseTypes.length};
  };
- const a=make(0.85,'Dengeli','Tutanların çoğunu korur, en belirgin zayıf noktaları eler.');
+ const out=[];
+ if(opt.only!=='loss'){const a=make(0.85,'Dengeli','Tutanların çoğunu korur, en belirgin zayıf noktaları eler.');
  const b=make(0.6,'Sıkı','Daha az ama daha seçici tahmin; tutan bazı maçları da kaybedebilirsin.');
- const out=[];if(a)out.push(a);
+ if(a)out.push(a);
  if(b&&(!a||b.changes.join('|')!==a.changes.join('|')))out.push(b);
  const u=ultra();if(u&&!out.some(x=>x.changes.join('|')===u.changes.join('|')))out.push(u);
- try{const x=xxl();if(x)out.push(x);}catch(e){}
+ try{const x=xxl();if(x)out.push(x);}catch(e){}}
  try{const x=lossPk();if(x)out.push(x);}catch(e){}
  Object.defineProperty(out,'keep',{value:keep,enumerable:false});
  return out;
@@ -1440,4 +1441,31 @@ export function stabilitySummary(items,settings,pk,runs){
    const o=overall.get(c.slot);if(!o||e.s>o.s)overall.set(c.slot,{text:c.text,s:e.s,pk:p.name});}
   res[p.name]=per;}
  return {runs:R,res,top:[...overall.values()].sort((a,b)=>b.s-a.s).slice(0,5)};
+}
+
+// ---- Lig karnesi, Takım uyarı listesi, Benzerlik uyarısı ----
+export function leagueBoard(items){
+ const settled=items.filter(i=>i.status!=='pending'),all=count(settled),gr=all.n?all.won/all.n*100:0,m=new Map();
+ for(const i of settled){const k=i.leg?.fixture?.league||'Lig bilgisi yok';const o=m.get(k)||{league:k,n:0,won:0};o.n++;if(i.status==='won')o.won++;m.set(k,o);}
+ return {rate:gr,rows:[...m.values()].map(o=>{const r=o.won/o.n*100;return {...o,rate:r,flag:o.n>=3&&r<=Math.min(60,gr-15)?'weak':o.n>=3&&r>=Math.max(90,gr+10)?'strong':null};}).sort((a,b)=>(a.flag==='weak'?0:a.flag==='strong'?2:1)-(b.flag==='weak'?0:b.flag==='strong'?2:1)||b.n-a.n)};
+}
+export function teamBoard(coupons){
+ const seen=new Set(),m=new Map();
+ for(const c of coupons||[])for(const leg of c.snapshot?.legs||[]){const res=c.result?.matches?.[manualCandidateKey(leg)];if(!res||(res.status!=='won'&&res.status!=='lost'))continue;
+  const k=(leg.fixture?.url||leg.fixture?.home+'|'+leg.fixture?.date)+'|'+leg.selection?.market+'/'+leg.selection?.predicted;if(seen.has(k))continue;seen.add(k);
+  for(const t of [leg.fixture?.home,leg.fixture?.away]){if(!t)continue;const o=m.get(t)||{team:t,n:0,won:0,last:[]};o.n++;if(res.status==='won')o.won++;o.last.push({date:leg.fixture.date,match:`${leg.fixture.home} – ${leg.fixture.away}`,label:leg.selection?.label||'',won:res.status==='won',score:Number.isInteger(res.home)?`${res.home}-${res.away}`:''});m.set(t,o);}}
+ const rows=[...m.values()].map(o=>({...o,lost:o.n-o.won,warn:o.n>=3&&o.n-o.won>=2&&(o.n-o.won)/o.n>=0.5,last:o.last.sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,6)}));
+ return {warn:rows.filter(r=>r.warn).sort((a,b)=>b.lost-a.lost||b.lost/b.n-a.lost/a.n),rows};
+}
+export function similarityChecker(S,items,settings){
+ const settled=items.filter(i=>i.status!=='pending');if(settled.filter(i=>i.status!=='won').length<3||settled.length<10)return null;
+ const P=suggestionPackages0(items,settings,{only:'loss'}),p=P.find(x=>x.loss);if(!p)return null;const keep=P.keep;
+ const filter=settings?.filter||{rules:[]},st0=()=>({rules:[...(filter.rules||[])],minTrust:settings?.historyFilter?.minTrust,types:[...cleanTypes(settings?.excludeTypes)],minScore:settings?.minScore,scopes:{...(settings?.historyFilter?.scopes||{})}});
+ const steps=p.steps.map((c,j)=>{const s=st0();c.apply(s);return {s,text:c.text,lost:p.detail[j].lost,won:p.detail[j].won};}).filter(x=>x.lost>=2);
+ if(!steps.length)return null;
+ const fn=(f,pick,fit)=>{const fx={...f};let values={};try{values=S.archive.valuesFor(f,Date.now(),f.url)||{};}catch{}
+  const it={leg:{fixture:fx,selection:pick},values,trust:Number.isInteger(pick.trust)?pick.trust:null,type:pick.market+'/'+pick.predicted,score:fit??null,status:'pending'};
+  try{it.hist=itemHistory(S,it);}catch{it.hist={};}
+  return steps.filter(x=>!keep(x.s,it)).map(x=>({text:x.text,lost:x.lost,won:x.won}));};
+ fn.steps=steps.length;fn.lostAll=p.lostAll;return fn;
 }
