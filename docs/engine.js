@@ -735,8 +735,10 @@ export function archiveSearch(S,body,preset){
   return [{...fixture,fit:{...top.fit,score:total?Math.round(matched*10000/total)/100:0,matched,total},selections,couponPicks}];
  }).sort((a,b)=>b.fit.matched-a.fit.matched||(a.fit.distance??Infinity)-(b.fit.distance??Infinity)||a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
  const matches=[...new Map(rankedMatches.filter(f=>minScore===undefined||f.fit.score>=minScore).map(f=>[f.id,f])).values()];
- const settings={searchDate:analysisDate,filterName:preset?.name??(typeof body.filterName==='string'&&body.filterName.trim()&&body.filterName.length<=60?body.filterName:'Arşiv araması'),filter,historyFilter,minScore,rangeMode,supportPercent,ids:idsList,reference,...(excludeTypes.length?{excludeTypes}:{})};
- return {lookupNow:historicalDay?start:now,matches,listMatches:historicalDay?[]:lockAwareList(matches,excl),settings,filter,historyScopes:archiveHistoryScopes.filter(scope=>!!historyFilter?.scopes[scope]),analysisDate,historical:historicalDay,checked,missingTrust,upcomingExpired:upcoming.expired};
+ const LL=preset?.lockLists&&((preset.lockLists.leagues||[]).length||(preset.lockLists.teams||[]).length)?preset.lockLists:null,lockOn=!!(LL&&preset.lockOn),lgS=new Set(LL?.leagues||[]),tmS=new Set(LL?.teams||[]);
+ const matchesL=LL?matches.map(f=>{const h=[];if(lgS.has(f.league||''))h.push('lig');if(tmS.has(f.home)||tmS.has(f.away))h.push('takım');if(!h.length)return f;const lk=x=>({...x,locked:true});return lockOn?{...f,lockList:h,lockOn:true,selections:(f.selections||[]).map(lk),...(f.couponPicks?{couponPicks:f.couponPicks.map(lk)}:{})}:{...f,lockList:h};}):matches;
+ const settings={...(LL?{lockLists:LL,lockOn}:{}),searchDate:analysisDate,filterName:preset?.name??(typeof body.filterName==='string'&&body.filterName.trim()&&body.filterName.length<=60?body.filterName:'Arşiv araması'),filter,historyFilter,minScore,rangeMode,supportPercent,ids:idsList,reference,...(excludeTypes.length?{excludeTypes}:{})};
+ return {lookupNow:historicalDay?start:now,matches:matchesL,listMatches:historicalDay?[]:lockAwareList(matchesL.filter(f=>!f.lockOn),excl),settings,filter,historyScopes:archiveHistoryScopes.filter(scope=>!!historyFilter?.scopes[scope]),analysisDate,historical:historicalDay,checked,missingTrust,upcomingExpired:upcoming.expired};
 }
 // action 'save-archive-coupon' (coupon built from a search's list matches)
 export function buildArchiveCoupon(search,requested,chosenPicks,groupName){
@@ -1322,7 +1324,7 @@ export function archiveProfile(records,days,need=100){
 
 // ---- Günlük takip (daily records of "ana filtre" searches) ----
 export function dailyRecord(S,preset,day){
- preset={...preset,historyFilter:preset.historyFilter||undefined,minScore:preset.minScore??undefined,excludeTypes:preset.excludeTypes||[],ids:preset.ids||[],reference:preset.reference||{}};
+ preset={...preset,lockOn:false,historyFilter:preset.historyFilter||undefined,minScore:preset.minScore??undefined,excludeTypes:preset.excludeTypes||[],ids:preset.ids||[],reference:preset.reference||{}};
  let r;try{r=archiveSearch(S,{analysisDate:day},preset);}catch(e){return {presetId:preset.id,name:preset.name,day,count:0,legs:[],note:'Arama yapılamadı: '+e.message};}
  const k=p=>p.market+'/'+p.predicted,list=new Map(r.listMatches.map(m=>[m.id,m]));
  const legs=[];
@@ -1440,7 +1442,14 @@ export function stabilitySummary(items,settings,pk,runs){
    const e={text:c.text,slot:c.slot,s:Math.round(hit/R*100),alt:altBest?{text:altBest.text,g:Math.round(grp/R*100)}:null};per.push(e);
    const o=overall.get(c.slot);if(!o||e.s>o.s)overall.set(c.slot,{text:c.text,s:e.s,pk:p.name});}
   res[p.name]=per;}
- return {runs:R,res,top:[...overall.values()].sort((a,b)=>b.s-a.s).slice(0,5)};
+ const allS=new Map();
+ for(const r of runs)for(const name in r)for(const c of r[name]){const o=allS.get(c.slot)||{pk:{},v:new Map()};o.pk[name]=(o.pk[name]||0)+1;const v=o.v.get(c.text)||{n:0,c};v.n++;o.v.set(c.text,v);allS.set(c.slot,o);}
+ const finals=new Map();for(const p of pk)for(const c of p.steps||[])if(!finals.has(c.slot))finals.set(c.slot,{c,pk:p.name});
+ const all=[];for(const [slot,o] of allS){const [bp,bn]=Object.entries(o.pk).sort((a,b)=>b[1]-a[1])[0];const sc=Math.round(bn/R*100);if(sc<10)continue;
+  const fin=finals.get(slot),rep=fin?fin.c:[...o.v.values()].sort((a,b)=>b.n-a.n)[0].c;all.push({slot,text:rep.text,s:sc,pk:bp,apply:rep.apply,inFinal:!!fin});}
+ for(const [slot,f] of finals)if(!allS.has(slot))all.push({slot,text:f.c.text,s:0,pk:f.pk,apply:f.c.apply,inFinal:true});
+ all.sort((a,b)=>b.s-a.s);
+ return {runs:R,res,top:[...overall.values()].sort((a,b)=>b.s-a.s).slice(0,5),all};
 }
 
 // ---- Lig karnesi, Takım uyarı listesi, Benzerlik uyarısı ----
@@ -1490,7 +1499,11 @@ export function generatorItems(S,types,days){
    try{it.hist=itemHistory(S,it);}catch{it.hist={};}out.push(it);}}
  return out.sort((a,b)=>a.leg.fixture.date.localeCompare(b.leg.fixture.date));
 }
-function genSpecs(items,types){const out=[];
+function genSpecs(items,types,opt={}){const out=[];
+ {const b=items.filter(i=>i.status==='won').length/items.length*100;
+  const grp=(keyOf,min)=>{const m=new Map();for(const i of items)for(const k of keyOf(i)){if(!k)continue;const o=m.get(k)||{n:0,w:0};o.n++;if(i.status==='won')o.w++;m.set(k,o);}return [...m.entries()].filter(([,o])=>o.n>=min).map(([k,o])=>({k,r:o.w/o.n*100,n:o.n}));};
+  if(opt.useLg){const L=grp(i=>[i.leg.fixture.league],10);for(const d of [5,10,15,20,25,30]){const set=L.filter(x=>x.r<b-d).sort((a,c)=>a.r-c.r).map(x=>x.k);if(set.length){const S2=new Set(set);out.push({slot:'lg',text:`Kötü giden ${set.length} lig hariç (başarısı %${Math.round(b-d)} altı): ${set.slice(0,4).join(', ')}${set.length>4?` +${set.length-4}`:''}`,test:i=>!S2.has(i.leg.fixture.league),spec:{exclLeagues:set}});}}}
+  if(opt.useTm){const T=grp(i=>[i.leg.fixture.home,i.leg.fixture.away],5);for(const d of [5,10,15,20,25,30]){const set=T.filter(x=>x.r<b-d).sort((a,c)=>a.r-c.r).map(x=>x.k);if(set.length){const S2=new Set(set);out.push({slot:'tm',text:`Kötü giden ${set.length} takım hariç (başarısı %${Math.round(b-d)} altı): ${set.slice(0,4).join(', ')}${set.length>4?` +${set.length-4}`:''}`,test:i=>!S2.has(i.leg.fixture.home)&&!S2.has(i.leg.fixture.away),spec:{exclTeams:set}});}}}}
  for(const k of metricKeysA){const vals=quant(items.map(i=>i.values[k]).filter(Number.isFinite),14);
   for(const t of vals){out.push({slot:'m:'+k+':gte',text:`${archiveMetrics[k]} ≥ ${trn(t)}`,test:i=>ruleOK(i.values[k],{op:'gte',value:t}),spec:{metric:k,op:'gte',value:t}});
    out.push({slot:'m:'+k+':lte',text:`${archiveMetrics[k]} ≤ ${trn(t)}`,test:i=>ruleOK(i.values[k],{op:'lte',value:t}),spec:{metric:k,op:'lte',value:t}});}}
@@ -1508,14 +1521,14 @@ function* genSearchIter(items,opt){
  const cnt=m=>{let n=0,w=0;for(let k=0;k<W;k++){n+=pc(m[k]);w+=pc(m[k]&wonMask[k]);}return {n,won:w};};
  const uniq=m=>{gen++;let u=0;for(let k=0;k<W;k++){let b=m[k];while(b){const t=b&-b,j=(k<<5)+(31-Math.clz32(t));b^=t;const x=mi[j];if(stamp[x]!==gen){stamp[x]=gen;u++;}}}return u;};
  const C=[],seen=new Set();
- for(const c of genSpecs(items,opt.types||[])){const m=new Uint32Array(W);let miss=false;items.forEach((i,j)=>{if(c.test(i))m[j>>5]|=1<<(j&31);else miss=true;});if(!miss)continue;const k=cnt(m);if(k.n<minN)continue;const key=m.join(',');if(seen.has(key))continue;seen.add(key);C.push({...c,m,k});}
+ for(const c of genSpecs(items,opt.types||[],opt)){const m=new Uint32Array(W);let miss=false;items.forEach((i,j)=>{if(c.test(i))m[j>>5]|=1<<(j&31);else miss=true;});if(!miss)continue;const k=cnt(m);if(k.n<minN)continue;const key=m.join(',');if(seen.has(key))continue;seen.add(key);C.push({...c,m,k});}
  const score=k=>wl(k.won,k.n);
  const full=new Uint32Array(W);items.forEach((i,j)=>{full[j>>5]|=1<<(j&31);});
  const okDay=s=>{if(!target)return true;if(s.u===undefined)s.u=uniq(s.m);return s.u>=target*days;};
  let beam=[{m:full,k:base,ids:[],slots:new Set()}];const byDepth=[];const maxD=opt.depth||8,BW=opt.beam||120;
  for(let depth=0;depth<maxD;depth++){
   const next=new Map();
-  for(const st of beam)for(let ci=0;ci<C.length;ci++){const x=C[ci];if(st.slots.has(x.slot))continue;const m=new Uint32Array(W);for(let k=0;k<W;k++)m[k]=st.m[k]&x.m[k];const k=cnt(m);if(k.n<minN||k.won*st.k.n<=st.k.won*k.n)continue;
+  for(const st of beam)for(let ci=0;ci<C.length;ci++){const x=C[ci];if(st.slots.has(x.slot))continue;const m=new Uint32Array(W);for(let k=0;k<W;k++)m[k]=st.m[k]&x.m[k];const k=cnt(m);if(k.n<minN)continue;
    const key=m.join(',');if(next.has(key))continue;next.set(key,{m,k,ids:[...st.ids,ci],slots:new Set([...st.slots,x.slot])});}
   if(!next.size)break;
   const lvl=[...next.values()].sort((a,b)=>score(b.k)-score(a.k));const keep=[];
@@ -1526,11 +1539,11 @@ function* genSearchIter(items,opt){
  const days0=days;return {base,minN,days:days0,target,C,byDepth:byDepth.map(s=>s&&{ids:s.ids,k:s.k,u:s.u??uniq(s.m)})};
 }
 function genResult(R,ids){const specs=ids.map(ci=>R.C[ci].spec),texts=ids.map(ci=>R.C[ci].text);const byM=new Map();let bestOnly=false;const scopes={},excl=[];
- for(const x of specs){if(x.best){bestOnly=true;continue;}if(x.exclType){excl.push(x.exclType);continue;}if(x.scope){const o=scopes[x.scope]||{samples:1,rate:0,wilson:0};o[x.m]=x.m==='samples'?Math.max(1,Math.round(x.value)):x.value;scopes[x.scope]=o;continue;}
+ let exclLeagues=[],exclTeams=[];for(const x of specs){if(x.best){bestOnly=true;continue;}if(x.exclLeagues){exclLeagues=x.exclLeagues;continue;}if(x.exclTeams){exclTeams=x.exclTeams;continue;}if(x.exclType){excl.push(x.exclType);continue;}if(x.scope){const o=scopes[x.scope]||{samples:1,rate:0,wilson:0};o[x.m]=x.m==='samples'?Math.max(1,Math.round(x.value)):x.value;scopes[x.scope]=o;continue;}
   const o=byM.get(x.metric)||{};if(x.op==='gte')o.lo=x.value;else o.hi=x.value;byM.set(x.metric,o);}
  const rules=[...byM.entries()].map(([metric,o])=>o.lo!==undefined&&o.hi!==undefined?{metric,op:'between',value:o.lo,max:o.hi}:o.lo!==undefined?{metric,op:'gte',value:o.lo}:{metric,op:'lte',value:o.hi});
- return {changes:texts,rules,bestOnly,scopes,exclTypes:excl};}
-export function genKeep(res){const ex=new Set(res.exclTypes||[]);return i=>!ex.has(i.type)&&res.rules.every(r=>ruleOK(i.values[r.metric],r))&&(!res.bestOnly||i.best)&&Object.entries(res.scopes||{}).every(([sc,th])=>histPass(i.hist?.[sc],th));}
+ return {changes:texts,rules,bestOnly,scopes,exclTypes:excl,exclLeagues,exclTeams};}
+export function genKeep(res){const ex=new Set(res.exclTypes||[]),xl=new Set(res.exclLeagues||[]),xt=new Set(res.exclTeams||[]);return i=>!ex.has(i.type)&&!xl.has(i.leg.fixture.league)&&!xt.has(i.leg.fixture.home)&&!xt.has(i.leg.fixture.away)&&res.rules.every(r=>ruleOK(i.values[r.metric],r))&&(!res.bestOnly||i.best)&&Object.entries(res.scopes||{}).every(([sc,th])=>histPass(i.hist?.[sc],th));}
 function perDay(items){const d=new Set(items.map(i=>i.day)).size||1;return new Set(items.map(i=>i.key)).size/d;}
 // Async-friendly: returns an iterator; final value is the full result
 export function* generateFilterIter(items,opt={}){
@@ -1555,9 +1568,20 @@ export function* generateFilterIter(items,opt={}){
  const simple=valid&&bestTest>=0?[...levels].sort((a,b)=>a.depth-b.depth).find(x=>lvlScore(x)>=bestTest-2)||rec:levels[0];
  const maxFit=[...levels].sort((a,b)=>wl(b.after.won,b.after.n)-wl(a.after.won,a.after.n))[0];
  const opts=[];const add=(x,tag)=>{if(!x)return;const o=opts.find(y=>y.depth===x.depth);if(o){o.tags.push(tag);return;}const v=V(x.depth);opts.push({...x,tags:[tag],valid:v||null,level:v?(!v.testAfter.n||v.gain<2?'risk':v.gain<5?'partial':'ok'):null});};
- add(rec,'Önerilen');add(simple,'En sade');add(maxFit,'Geçmişe en uygun');
+ const deepest=[...levels].sort((a,b)=>b.depth-a.depth)[0];
+ add(rec,'Önerilen');add(simple,'En sade');add(maxFit,'Geçmişe en uygun');add(deepest,`Tüm koşullarla (${deepest.depth})`);
  const cutT=Date.now()-14*864e5,rec14=items.filter(i=>Date.parse(i.leg.fixture.date)>=cutT);
  for(const o of opts){const k=genKeep(o);o.last14={before:count(rec14),after:count(rec14.filter(k)),perDay:perDay(rec14.filter(k))};}
  return {base:F.base,basePerDay:perDay(items),days:F.days,target:F.target,levels:levels.map(x=>({depth:x.depth,after:x.after,perDay:x.perDay})),valid,opts};
 }
 export function generateFilter(items,opt={}){const it=generateFilterIter(items,opt);let r=it.next();while(!r.done)r=it.next();return r.value;}
+
+export function stabilityApply(items,settings,picks){
+ const P=suggestionPackages(items,settings),keep=P.keep,filter=settings?.filter||{rules:[]};
+ const st={rules:[...(filter.rules||[])],minTrust:settings?.historyFilter?.minTrust,types:[...cleanTypes(settings?.excludeTypes)],minScore:settings?.minScore,scopes:{...(settings?.historyFilter?.scopes||{})}};
+ for(const c of picks)try{c.apply(st);}catch{}
+ const settled=items.filter(i=>i.status!=='pending'),kept=settled.filter(i=>keep(st,i)),newFilter={...filter,rules:st.rules};
+ const before=count(settled),after=count(kept);
+ return {name:'Kararlı',changes:picks.map(c=>c.text),before,after,wBefore:wl(before.won,before.n),wAfter:wl(after.won,after.n),removedLost:(before.n-before.won)-(after.n-after.won),removedWon:before.won-after.won,
+  filter:validateArchiveFilter(newFilter)?newFilter:filter,minTrust:st.minTrust,excludeTypes:st.types,minScore:st.minScore,historyScopes:st.scopes,trustChanged:st.minTrust!==settings?.historyFilter?.minTrust,typesChanged:st.types.length!==cleanTypes(settings?.excludeTypes).length};
+}
