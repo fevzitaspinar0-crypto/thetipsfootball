@@ -645,7 +645,7 @@ export function deriveFromExamples(S,ids,supportPercent){
 // body: {analysisDate, ids, filter, historyFilter, minScore, rangeMode, supportPercent, filterName}; preset: saved filter (optional)
 // Saved records keep at most 300 example ids (only informative; conditions and reference come from all examples)
 export function capIds(ids){return Array.isArray(ids)?ids.slice(0,300):[];}
-export function cleanTypes(v){return Array.isArray(v)?[...new Set(v.filter(x=>typeof x==='string'&&/^[a-z0-9_]+\/[^/]{1,20}$/i.test(x)))].slice(0,12):[];}
+export function cleanTypes(v){return Array.isArray(v)?[...new Set(v.filter(x=>typeof x==='string'&&/^[a-z0-9_]+\/[^/]{1,20}$/i.test(x)))].slice(0,16):[];}
 export function typeLabel(k){const [m,p]=String(k).split('/');try{return footPredictionLabel(m,p);}catch{return k;}}
 function lockAwareList(matches,excl){
  const k=p=>p.market+'/'+p.predicted;
@@ -1090,7 +1090,7 @@ function suggestionPackages0(items,settings,opt={}){
    for(const c of cands){if(slots.has(c.slot))continue;const nx=clone(st);c.apply(nx);const k2=kept.filter(i=>keep(nx,i)),rem=kept.filter(i=>!keep(nx,i));
     const L=rem.filter(i=>i.status!=='won').length,W=rem.length-L,won2=k2.filter(i=>i.status==='won').length;
     if(L<Math.max(step?1:2,Math.ceil(remL*0.15))||won2<need)continue;
-    if(L/(L+W)<Math.max(0.35,lossShare*2)||W>L*2)continue;
+    if(L/(L+W)<Math.min(0.9,lossShare+0.15)||W>L*3)continue;
     const sc=L-0.5*W;if(!best||sc>best.sc||(sc===best.sc&&W<best.W))best={c,nx,k2,rem,L,W,sc};}
    if(!best)break;
    st=best.nx;kept=best.k2;slots.add(best.c.slot);steps.push(best.c);
@@ -1468,4 +1468,59 @@ export function similarityChecker(S,items,settings){
   try{it.hist=itemHistory(S,it);}catch{it.hist={};}
   return steps.filter(x=>!keep(x.s,it)).map(x=>({text:x.text,lost:x.lost,won:x.won}));};
  fn.steps=steps.length;fn.lostAll=p.lostAll;return fn;
+}
+
+// ---- Arşivden filtre üretici ----
+export const ALL_TYPES=['1x2/home','1x2/draw','1x2/away','dc/1x','dc/12','dc/x2','ou15/over','ou15/under','ou25/over','ou25/under','ou35/over','ou35/under','btts/yes','btts/no'];
+export function generatorItems(S,type,days){
+ const tips=shownTips(S),now=Date.now(),from=days?now-days*864e5:0,out=[],[market,predicted]=type.split('/');
+ for(const [key,m] of tips){if(!m.shown.has(type))continue;const f=S.archive.fixtures.get(key);if(!f||!Number.isFinite(f.settledAt)||f.start<from||f.settledAt>now)continue;
+  let values={};try{values=S.archive.valuesFor(f,f.start,f.url)||{};}catch{}
+  const it={leg:{fixture:{home:f.home,away:f.away,date:f.date,url:f.url,league:f.league},selection:{market,predicted}},key,type,values,status:m.shown.get(type)?'won':'lost',trust:null,score:null,best:m.best?.type===type};
+  try{it.hist=itemHistory(S,it);}catch{it.hist={};}out.push(it);}
+ return out.sort((a,b)=>a.leg.fixture.date.localeCompare(b.leg.fixture.date));
+}
+function genSearch(items,opt={}){
+ const N=items.length,base=count(items);if(N<40||!base.won)return null;
+ const minKeep=Math.max(25,Math.ceil(N*(opt.minShare??0.1))),W=Math.ceil(N/32);
+ const pc=x=>{x-=(x>>>1)&0x55555555;x=(x&0x33333333)+((x>>>2)&0x33333333);return (((x+(x>>>4))&0x0F0F0F0F)*0x01010101)>>>24;};
+ const wonMask=new Uint32Array(W);items.forEach((i,j)=>{if(i.status==='won')wonMask[j>>5]|=1<<(j&31);});
+ const cnt=m=>{let n=0,w=0;for(let k=0;k<W;k++){n+=pc(m[k]);w+=pc(m[k]&wonMask[k]);}return {n,won:w};};
+ const C=[],seen=new Set();
+ const add=(slot,text,test,spec)=>{const m=new Uint32Array(W);let any=false;items.forEach((i,j)=>{if(test(i)){m[j>>5]|=1<<(j&31);}else any=true;});if(!any)return;const k=cnt(m);if(k.n<minKeep)return;const key=m.join(',');if(seen.has(key))return;seen.add(key);C.push({slot,text,m,k,spec});};
+ for(const k of metricKeysA){const vals=quant(items.map(i=>i.values[k]).filter(Number.isFinite),12);
+  for(const t of vals){add('m:'+k+':gte',`${archiveMetrics[k]} ≥ ${trn(t)}`,i=>ruleOK(i.values[k],{op:'gte',value:t}),{metric:k,op:'gte',value:t});
+   add('m:'+k+':lte',`${archiveMetrics[k]} ≤ ${trn(t)}`,i=>ruleOK(i.values[k],{op:'lte',value:t}),{metric:k,op:'lte',value:t});}}
+ for(const sc of archiveHistoryScopes.filter(x=>x!=='all'))for(const mm of ['samples','rate','wilson']){const vals=items.map(i=>i.hist?.[sc]?.[mm]).filter(Number.isFinite);
+  for(const t of quant(mm==='samples'?vals:vals.map(v=>Math.floor(v)),10))if(t>0)add('h:'+sc+':'+mm,`“${archiveHistoryLabels[sc]}”: ${histMetricLabel[mm]} en az ${histVal(mm,t)}`,i=>{const h=i.hist?.[sc];return !!h&&h[mm]>=t;},{scope:sc,m:mm,value:t});}
+ add('best','Sadece sitenin “en iyi tahmin” olarak işaretlediği maçlar',i=>i.best,{best:true});
+ const score=k=>k.n<minKeep?-1:wl(k.won,k.n);
+ const better=(a,b)=>{const sa=score(a.k),sb=score(b.k);return sa!==sb?sa>sb:a.ids.length<b.ids.length;};
+ const full=new Uint32Array(W);items.forEach((i,j)=>{full[j>>5]|=1<<(j&31);});
+ let beam=[{m:full,k:base,ids:[],slots:new Set()}],best=null;
+ for(let depth=0;depth<(opt.depth||5);depth++){
+  const next=new Map();
+  for(const st of beam)for(let ci=0;ci<C.length;ci++){const x=C[ci];if(st.slots.has(x.slot))continue;const m=new Uint32Array(W);for(let k=0;k<W;k++)m[k]=st.m[k]&x.m[k];const k=cnt(m);if(k.n<minKeep||k.won/k.n<=st.k.won/st.k.n)continue;
+   const key=m.join(',');const o=next.get(key);const c={m,k,ids:[...st.ids,ci],slots:new Set([...st.slots,x.slot])};if(!o||c.ids.length<o.ids.length)next.set(key,c);}
+  if(!next.size)break;const lvl=[...next.values()].sort((a,b)=>better(a,b)?-1:better(b,a)?1:0);
+  if(!best||better(lvl[0],best))best=lvl[0];beam=lvl.slice(0,opt.beam||70);
+ }
+ if(!best||score(best.k)<=wl(base.won,base.n)+1)return {none:true,base,minKeep};
+ const specs=best.ids.map(ci=>C[ci].spec),texts=best.ids.map(ci=>C[ci].text);
+ const byM=new Map();let bestOnly=false;const scopes={};
+ for(const x of specs){if(x.best){bestOnly=true;continue;}if(x.scope){const o=scopes[x.scope]||{samples:1,rate:0,wilson:0};o[x.m]=x.m==='samples'?Math.max(1,Math.round(x.value)):x.value;scopes[x.scope]=o;continue;}
+  const o=byM.get(x.metric)||{};if(x.op==='gte')o.lo=x.value;else o.hi=x.value;byM.set(x.metric,o);}
+ const rules=[...byM.entries()].map(([metric,o])=>o.lo!==undefined&&o.hi!==undefined?{metric,op:'between',value:o.lo,max:o.hi}:o.lo!==undefined?{metric,op:'gte',value:o.lo}:{metric,op:'lte',value:o.hi});
+ return {base,after:best.k,minKeep,changes:texts,rules,bestOnly,scopes,wBefore:wl(base.won,base.n),wAfter:wl(best.k.won,best.k.n)};
+}
+export function genKeep(res){return i=>res.rules.every(r=>ruleOK(i.values[r.metric],r))&&(!res.bestOnly||i.best)&&Object.entries(res.scopes||{}).every(([sc,th])=>histPass(i.hist?.[sc],th));}
+export function generateFilter(items,opt={}){
+ const res=genSearch(items,opt);if(!res)return {few:true,n:items.length};if(res.none)return res;
+ if(items.length>=80){const cut=Math.floor(items.length*0.7),train=items.slice(0,cut),test=items.slice(cut),T=genSearch(train,opt);
+  if(T&&!T.none){const kt=genKeep(T),tb=count(test),ta=count(test.filter(kt)),rT=ta.n?ta.won/ta.n*100:0,rB=tb.n?tb.won/tb.n*100:0;
+   res.valid={trainBefore:T.base,trainAfter:T.after,testBefore:tb,testAfter:ta,from:train[0].leg.fixture.date,split:test[0].leg.fixture.date,to:test[test.length-1].leg.fixture.date,gain:rT-rB,level:!ta.n||rT-rB<2?'risk':rT-rB<5?'partial':'ok',risk:!ta.n||rT-rB<2};}
+  else res.valid={none:true};}
+ else res.valid={few:true};
+ res.lastDays=(()=>{const kt=genKeep(res),cutT=Date.now()-14*864e5,rec=items.filter(i=>Date.parse(i.leg.fixture.date)>=cutT);return {before:count(rec),after:count(rec.filter(kt))};})();
+ return res;
 }
