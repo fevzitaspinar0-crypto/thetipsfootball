@@ -659,7 +659,22 @@ function lockAwareList(matches,excl){
   if(m.couponPicks)m.couponPicks=m.couponPicks.filter(p=>!excl.has(k(p)));
   return [{...m,...(locked.length?{lockedTips:locked}:{})}];});
 }
+// Multi-arm presets: each arm has its own types and conditions; results are merged (one tip per match, best arm first).
 export function archiveSearch(S,body,preset){
+ if(!preset?.arms?.length)return archiveSearch1(S,body,preset);
+ const arms=[...preset.arms].map((a,i)=>({...a,i})).sort((a,b)=>(b.rate??0)-(a.rate??0));
+ const res=arms.map(a=>{const types=new Set(a.types||[]);const p={...preset,arms:undefined,filter:a.filter||{rules:[]},historyFilter:a.historyFilter,minScore:a.minScore??preset.minScore,excludeTypes:ALL_TYPES.filter(t=>!types.has(t))};
+  try{return {a,r:archiveSearch1(S,body,p)};}catch(e){return {a,r:null,err:e};}}).filter(x=>x.r);
+ if(!res.length)return archiveSearch1(S,body,{...preset,arms:undefined});
+ const base=res[0].r,mm=new Map(),lm=new Map();
+ for(const {a,r} of res){for(const m of r.matches)if(!mm.has(m.id))mm.set(m.id,{...m,arm:{i:a.i,label:a.label||(a.types||[]).map(typeLabel).join('+')}});
+  for(const m of r.listMatches)if(!lm.has(m.id))lm.set(m.id,{...m,arm:{i:a.i,label:a.label||(a.types||[]).map(typeLabel).join('+')}});}
+ const capF=arr=>{if(!preset.dailyCap)return arr;const ord=[...arr].sort((x,y)=>x.arm.r-y.arm.r),per=new Map(),keep=new Set();for(const m of ord){const d=String(m.date).slice(0,10),c=per.get(d)||0;if(c<preset.dailyCap){per.set(d,c+1);keep.add(m.id);}}return arr.filter(m=>keep.has(m.id));};
+ const rk=new Map(arms.map((a,j)=>[a.i,j]));for(const m of [...mm.values(),...lm.values()])m.arm.r=rk.get(m.arm.i);
+ const matches=capF([...mm.values()]).sort((x,y)=>x.date.localeCompare(y.date)),listMatches=capF([...lm.values()]).sort((x,y)=>x.date.localeCompare(y.date));
+ return {...base,matches,listMatches,settings:{...base.settings,filterName:preset.name??base.settings.filterName,arms:arms.map(a=>({types:a.types,label:a.label,rate:a.rate}))},checked:res.reduce((n,x)=>n+(x.r.checked||0),0)};
+}
+function archiveSearch1(S,body,preset){
  const now=Date.now(),today=istDay.format(now);
  const validDay=v=>typeof v==='string'&&/^\d{4}-\d\d-\d\d$/.test(v)&&Number.isFinite(Date.parse(v+'T00:00:00Z'))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v;
  if(body.analysisDate!==undefined&&!validDay(body.analysisDate))throw new Error('Geçerli bir analiz tarihi seçin.');
@@ -1586,4 +1601,79 @@ export function stabilityApply(items,settings,picks){
  const before=count(settled),after=count(kept);
  return {name:'Kararlı',changes:picks.map(c=>c.text),before,after,wBefore:wl(before.won,before.n),wAfter:wl(after.won,after.n),removedLost:(before.n-before.won)-(after.n-after.won),removedWon:before.won-after.won,
   filter:validateArchiveFilter(newFilter)?newFilter:filter,minTrust:st.minTrust,excludeTypes:st.types,minScore:st.minScore,historyScopes:st.scopes,trustChanged:st.minTrust!==settings?.historyFilter?.minTrust,typesChanged:st.types.length!==cleanTypes(settings?.excludeTypes).length};
+}
+
+// ---- Filtre Laboratuvarı: çok kollu, günlük hedefli, sıkı filtre ----
+function armCandidates(items,type,opt){
+ const its=items.filter(i=>i.type===type);if(its.length<40)return [];
+ const it=genSearchIter(its,{types:[type],perDay:0,depth:opt.depth||5,beam:opt.beam||80,useRange:opt.useRange!==false,useLg:opt.useLg,useTm:opt.useTm});
+ let r=it.next();while(!r.done)r=it.next();const F=r.value;if(!F)return [];
+ const out=[];
+ for(let d=1;d<F.byDepth.length;d++){const s=F.byDepth[d];if(!s)continue;const g=genResult(F,s.ids),k=genKeep(g),kept=its.filter(k);const c=count(kept);if(c.n<5)continue;
+  out.push({type,depth:d,...g,keys:new Map(kept.map(i=>[i.key,i])),n:c.n,won:c.won,rate:c.won/c.n*100,w:wl(c.won,c.n)});}
+ // also the raw type (no conditions) as a weak option
+ const c0=count(its);out.push({type,depth:0,changes:[],rules:[],bestOnly:false,scopes:{},exclTypes:[],exclLeagues:[],exclTeams:[],keys:new Map(its.map(i=>[i.key,i])),n:c0.n,won:c0.won,rate:c0.won/c0.n*100,w:wl(c0.won,c0.n)});
+ return out.filter((x,i,a)=>a.findIndex(y=>y.n===x.n&&y.won===x.won)===i);
+}
+function labEval(arms,days,cap){
+ let by=new Map();
+ for(const a of [...arms].sort((x,y)=>y.rate-x.rate))for(const [k,i] of a.keys)if(!by.has(k))by.set(k,{i,a});
+ if(cap){const per=new Map(),nb=new Map();for(const [k,v] of by){const c=per.get(v.i.day)||0;if(c<cap){per.set(v.i.day,c+1);nb.set(k,v);}}by=nb;}
+ const dayStat=new Map();let won=0,n=0;
+ for(const {i} of by.values()){n++;if(i.status==='won')won++;const d=dayStat.get(i.day)||{n:0,won:0};d.n++;if(i.status==='won')d.won++;dayStat.set(i.day,d);}
+ const nd=days.length||1,perDay=n/nd,zero=days.filter(d=>!dayStat.has(d)).length,bad=[...dayStat.values()].filter(d=>d.won/d.n<0.67).length;
+ return {n,won,perDay,zero,bad,days:dayStat,picks:by};
+}
+function labScore(e,opt){if(!e.n)return -1;const [lo,hi]=opt.range||[2,4];let s=wl(e.won,e.n);if(e.perDay<lo)s-=(lo-e.perDay)*25;if(e.perDay>hi)s-=(e.perDay-hi)*6;
+ if(opt.strict==='very')s-=e.bad*3+e.zero*2;else s-=e.bad*1+e.zero*1;return s;}
+function labCombine(cands,days,opt){
+ const types=[...new Set(cands.map(c=>c.type))];let beam=[{arms:[],e:{n:0,won:0,perDay:0,zero:days.length,bad:0}}],best=null;
+ for(let step=0;step<Math.min(types.length,opt.maxArms||4);step++){
+  const next=[];
+  for(const b of beam){const used=new Set(b.arms.map(a=>a.type));for(const c of cands){if(used.has(c.type)||c.depth===0&&opt.strict==='very')continue;const arms=[...b.arms,c],e=labEval(arms,days,opt.cap);next.push({arms,e,sc:labScore(e,opt)});}}
+  if(!next.length)break;next.sort((a,b)=>b.sc-a.sc);beam=next.slice(0,40);
+  if(!best||beam[0].sc>best.sc)best=beam[0];
+ }
+ return best;
+}
+function labSummary(arms){return arms.map(a=>({type:a.type,label:typeLabel(a.type),depth:a.depth,changes:a.changes,rules:a.rules,bestOnly:a.bestOnly,scopes:a.scopes,exclLeagues:a.exclLeagues,exclTeams:a.exclTeams,n:a.n,won:a.won,rate:a.rate}));}
+export function* labIter(S,opt){
+ const types=opt.types&&opt.types.length?opt.types:ALL_TYPES,proofDays=(opt.proofDays||[]).slice().sort(),firstProof=proofDays[0]||'9999';
+ let items=null;{const it=generatorItemsIter(S,types,opt.days||60);let x=it.next();while(!x.done){yield {phase:'Arşiv hazırlanıyor',done:x.value.done,total:x.value.total};x=it.next();}items=x.value;}
+ const learn=items.filter(i=>i.day<firstProof),proof=items.filter(i=>proofDays.includes(i.day));
+ if(learn.length<80)return {few:true,n:learn.length};
+ const _unused=function*(its,tag){const days=[...new Set(its.map(i=>i.day))].sort(),cands=[];let k=0;
+  for(const t of types){k++;yield {phase:tag+': '+typeLabel(t),done:k,total:types.length};cands.push(...armCandidates(its,t,opt));}
+  return {best:labCombine(cands,days,opt),days};};
+ // Learn conditions on older 70% of learning days; choose depth and arm mix by the newer 30% (holdout); prove on daily-tracking days.
+ const ldays=[...new Set(learn.map(i=>i.day))].sort(),cut=ldays[Math.floor(ldays.length*0.7)],train=learn.filter(i=>i.day<cut),test=learn.filter(i=>i.day>=cut);
+ if(train.length<60||test.length<20)return {few:true,n:learn.length};
+ const trDays=[...new Set(train.map(i=>i.day))].sort(),teDays=[...new Set(test.map(i=>i.day))].sort();
+ const cands=[];let k=0;
+ for(const t of types){k++;yield {phase:'Öğrenme: '+typeLabel(t),done:k,total:types.length};
+  for(const c of armCandidates(train,t,opt)){const kt=test.filter(i=>i.type===t).filter(genKeep(c)),ct=count(kt);if(ct.n<(opt.strict==='very'?6:4))continue;
+   c.trainKeys=c.keys;c.testKeys=new Map(kt.map(i=>[i.key,i]));c.tn=ct.n;c.tw=ct.won;c.trate=c.rate;
+   // honest reliability: blend of holdout Wilson and train Wilson (holdout weighted)
+   c.rate=(wl(ct.won,ct.n)*2+c.w)/3;cands.push(c);}}
+ if(!cands.length)return {none:true,n:learn.length};
+ yield {phase:'Kollar birleştiriliyor',done:1,total:1};
+ const combo=labCombine(cands.map(c=>({...c,keys:c.testKeys})),teDays,opt);
+ if(!combo||!combo.arms.length)return {none:true,n:learn.length};
+ const arms=combo.arms;
+ const trE=labEval(arms.map(a=>({...a,keys:a.trainKeys})),trDays,opt.cap),e=combo.e,tb=count(test);
+ const valid={from:trDays[0],split:cut,to:teDays[teDays.length-1],train:{n:trE.n,won:trE.won,perDay:trE.perDay},test:{n:e.n,won:e.won,perDay:e.perDay,zero:e.zero,bad:e.bad,days:teDays.length},testBase:tb};
+ const allDays=[...trDays,...teDays],aE=labEval(arms.map(a=>({...a,keys:new Map([...a.trainKeys,...a.testKeys])})),allDays,opt.cap);
+ const F={days:allDays},E2=aE;
+ const pe=labEval(arms.map(a=>({...a,keys:new Map(proof.filter(i=>i.type===a.type).filter(genKeep(a)).map(i=>[i.key,i]))})),proofDays,opt.cap);
+ const proofList=[...pe.picks.values()].map(({i,a})=>({day:i.day,date:i.leg.fixture.date,match:`${i.leg.fixture.home} – ${i.leg.fixture.away}`,league:i.leg.fixture.league,type:i.type,label:typeLabel(i.type),won:i.status==='won',arm:typeLabel(a.type)})).sort((x,y)=>x.date.localeCompare(y.date));
+ const learnDays=[...E2.days.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([d,v])=>({day:d,...v}));
+ return {arms:labSummary(arms),learn:{n:E2.n,won:E2.won,perDay:E2.perDay,zero:E2.zero,bad:E2.bad,days:F.days.length,from:F.days[0],to:F.days[F.days.length-1],dayList:learnDays},valid,proof:{days:proofDays,n:pe.n,won:pe.won,perDay:pe.perDay,list:proofList},items:items.length,opt:{cap:opt.cap,range:opt.range,strict:opt.strict,days:opt.days,types}};
+}
+export function labPreset(res,name){
+ const arms=res.arms.map(a=>({types:[a.type],label:a.label,rate:Math.round(a.rate*10)/10,n:a.n,filter:{rules:a.rules,...(a.bestOnly?{bestOnly:true}:{})},...(Object.keys(a.scopes||{}).length?{historyFilter:{scopes:a.scopes}}:{}),minScore:100,changes:a.changes}));
+ const ll={leagues:[...new Set(res.arms.flatMap(a=>a.exclLeagues||[]))],teams:[...new Set(res.arms.flatMap(a=>a.exclTeams||[]))]};
+ const kept=new Set(res.arms.map(a=>a.type));
+ return {kind:'preset',name,createdAt:new Date().toISOString(),arms,filter:arms[0].filter,...(arms[0].historyFilter?{historyFilter:arms[0].historyFilter}:{}),minScore:100,rangeMode:false,supportPercent:75,ids:[],reference:{},couponGroupName:false,...(res.opt.cap?{dailyCap:res.opt.cap}:{}),excludeTypes:ALL_TYPES.filter(t=>!kept.has(t)),...(ll.leagues.length||ll.teams.length?{lockLists:ll,lockOn:false}:{}),
+  lab:{cap:res.opt.cap,range:res.opt.range,strict:res.opt.strict,days:res.opt.days,learn:{n:res.learn.n,won:res.learn.won,perDay:res.learn.perDay},valid:res.valid?{n:res.valid.test.n,won:res.valid.test.won}:null,proof:{n:res.proof.n,won:res.proof.won}},
+  note:'Filtre Laboratuvarı: '+arms.map(a=>a.label+' ('+(a.changes.length?a.changes.join('; '):'koşulsuz')+')').join(' | ')};
 }
