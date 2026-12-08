@@ -1642,9 +1642,6 @@ export function* labIter(S,opt){
  let items=null;{const it=generatorItemsIter(S,types,opt.days||60);let x=it.next();while(!x.done){yield {phase:'Arşiv hazırlanıyor',done:x.value.done,total:x.value.total};x=it.next();}items=x.value;}
  const learn=items.filter(i=>i.day<firstProof),proof=items.filter(i=>proofDays.includes(i.day));
  if(learn.length<80)return {few:true,n:learn.length};
- const _unused=function*(its,tag){const days=[...new Set(its.map(i=>i.day))].sort(),cands=[];let k=0;
-  for(const t of types){k++;yield {phase:tag+': '+typeLabel(t),done:k,total:types.length};cands.push(...armCandidates(its,t,opt));}
-  return {best:labCombine(cands,days,opt),days};};
  // Learn conditions on older 70% of learning days; choose depth and arm mix by the newer 30% (holdout); prove on daily-tracking days.
  const ldays=[...new Set(learn.map(i=>i.day))].sort(),cut=ldays[Math.floor(ldays.length*0.7)],train=learn.filter(i=>i.day<cut),test=learn.filter(i=>i.day>=cut);
  if(train.length<60||test.length<20)return {few:true,n:learn.length};
@@ -1676,4 +1673,34 @@ export function labPreset(res,name){
  return {kind:'preset',name,createdAt:new Date().toISOString(),arms,filter:arms[0].filter,...(arms[0].historyFilter?{historyFilter:arms[0].historyFilter}:{}),minScore:100,rangeMode:false,supportPercent:75,ids:[],reference:{},couponGroupName:false,...(res.opt.cap?{dailyCap:res.opt.cap}:{}),excludeTypes:ALL_TYPES.filter(t=>!kept.has(t)),...(ll.leagues.length||ll.teams.length?{lockLists:ll,lockOn:false}:{}),
   lab:{cap:res.opt.cap,range:res.opt.range,strict:res.opt.strict,days:res.opt.days,learn:{n:res.learn.n,won:res.learn.won,perDay:res.learn.perDay},valid:res.valid?{n:res.valid.test.n,won:res.valid.test.won}:null,proof:{n:res.proof.n,won:res.proof.won}},
   note:'Filtre Laboratuvarı: '+arms.map(a=>a.label+' ('+(a.changes.length?a.changes.join('; '):'koşulsuz')+')').join(' | ')};
+}
+
+// ---- Kupon tutma ihtimali: filtre + lig + takımlar + genel geçmiş, örneklem büyüklüğüne göre ağırlıklı ----
+export function couponProb(items,legs,preset){
+ const byType=new Map();for(const i of items){if(!byType.has(i.type))byType.set(i.type,[]);byType.get(i.type).push(i);}
+ const scopeOK=sc=>Object.fromEntries(Object.entries(sc||{}).filter(([,v])=>v&&typeof v==='object'&&('samples' in v||'rate' in v||'wilson' in v)));
+ const filterFor=type=>{if(!preset)return null;const arm=preset.arms?.find(a=>(a.types||[]).includes(type));const f=arm?arm.filter:preset.filter,h=arm?arm.historyFilter:preset.historyFilter;
+  if(!f)return null;if(!arm&&(preset.excludeTypes||[]).includes(type))return null;const rules=f.rules||[],scopes=scopeOK(h?.scopes);if(!rules.length&&!f.bestOnly&&!Object.keys(scopes).length)return null;
+  return genKeep({rules,bestOnly:!!f.bestOnly,scopes});};
+ const out=legs.map(l=>{const type=l.selection.market+'/'+l.selection.predicted,url=l.fixture.url,its=(byType.get(type)||[]).filter(i=>i.leg.fixture.url!==url);
+  const c=a=>{let w=0;for(const i of a)if(i.status==='won')w++;return {n:a.length,won:w};};
+  const g=c(its),p0=g.n?g.won/g.n:0.5,tm=new Set([l.fixture.home,l.fixture.away].filter(Boolean));
+  const parts=[];const fk=filterFor(type);
+  if(fk)parts.push({k:'filtre',...c(its.filter(fk)),imp:3});
+  parts.push({k:'lig',...c(its.filter(i=>i.leg.fixture.league===l.fixture.league)),imp:2});
+  parts.push({k:'takımlar',...c(its.filter(i=>tm.has(i.leg.fixture.home)||tm.has(i.leg.fixture.away))),imp:2});
+  parts.push({k:'genel',...g,imp:1});
+  let sw=0,sp=0;for(const x of parts){x.rate=x.n?x.won/x.n:null;if(!x.n)continue;const r=(x.won+5*p0)/(x.n+5),w=x.imp*x.n/(x.n+15);sw+=w;sp+=w*r;}
+  const p=sw?sp/sw:p0;return {key:manualCandidateKey(l),type,p,parts:parts.map(({k,n,won,rate})=>({k,n,won,rate}))};});
+ const total=out.reduce((a,x)=>a*x.p,1),weak=out.length>1?out.reduce((a,x)=>x.p<a.p?x:a,out[0]).key:null;
+ return {at:new Date().toISOString(),total,legs:out,weak};
+}
+// Lighter archive items for probability: values only when the filter has rules, history only when it has scope thresholds.
+export function* probItemsIter(S,types,days,need={}){
+ types=Array.isArray(types)?types:[types];const tips=[...shownTips(S)],now=Date.now(),from=days?now-days*864e5:0,out=[];let c=0;
+ for(const [key,m] of tips){if(++c%800===0)yield {done:c,total:tips.length};const f=S.archive.fixtures.get(key);if(!f||!Number.isFinite(f.settledAt)||f.start<from||f.settledAt>now)continue;let values=null;
+  for(const type of types){if(!m.shown.has(type))continue;if(need.values&&!values){values={};try{values=S.archive.valuesFor(f,f.start,f.url)||{};}catch{}}const [market,predicted]=type.split('/');
+   const it={leg:{fixture:{home:f.home,away:f.away,date:f.date,url:f.url,league:f.league},selection:{market,predicted}},key,type,values:values||{},status:m.shown.get(type)?'won':'lost',best:m.best?.type===type};
+   if(need.hist){try{it.hist=itemHistory(S,it);}catch{it.hist={};}}out.push(it);}}
+ return out;
 }
