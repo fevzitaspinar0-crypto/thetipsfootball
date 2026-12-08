@@ -1697,7 +1697,7 @@ export function couponProb(items,legs,preset){
 }
 // Lighter archive items for probability: values only when the filter has rules, history only when it has scope thresholds.
 export function* probItemsIter(S,types,days,need={}){
- types=Array.isArray(types)?types:[types];const tips=[...shownTips(S)],now=Date.now(),from=days?now-days*864e5:0,out=[];let c=0;
+ types=Array.isArray(types)?types:[types];const tips=[...shownTips(S)],now=need.before||Date.now(),from=days?now-days*864e5:0,out=[];let c=0;
  for(const [key,m] of tips){if(++c%800===0)yield {done:c,total:tips.length};const f=S.archive.fixtures.get(key);if(!f||!Number.isFinite(f.settledAt)||f.start<from||f.settledAt>now)continue;let values=null;
   for(const type of types){if(!m.shown.has(type))continue;if(need.values&&!values){values={};try{values=S.archive.valuesFor(f,f.start,f.url)||{};}catch{}}const [market,predicted]=type.split('/');
    const it={leg:{fixture:{home:f.home,away:f.away,date:f.date,url:f.url,league:f.league},selection:{market,predicted}},key,type,values:values||{},status:m.shown.get(type)?'won':'lost',best:m.best?.type===type};
