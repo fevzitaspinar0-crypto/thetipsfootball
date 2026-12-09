@@ -1,14 +1,14 @@
 {
- "runAt": "2026-12-09T08:47:57.880Z",
+ "runAt": "2026-12-09T09:48:01.292Z",
  "errors": [],
  "history": {
-  "checkedAt": "2026-12-09T08:47:57.880Z",
+  "checkedAt": "2026-12-09T09:48:01.292Z",
   "rows": 52776,
   "latestKickoff": "2026-12-08T20:00:00+00:00",
   "ok": true
  },
  "results": {
-  "checkedAt": "2026-12-09T08:47:57.880Z",
+  "checkedAt": "2026-12-09T09:48:01.292Z",
   "onPage": 196,
   "stored": 497,
   "newOrChanged": 1,
