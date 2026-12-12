@@ -1609,9 +1609,10 @@ function armCandidates(items,type,opt){
  const it=genSearchIter(its,{types:[type],perDay:0,depth:opt.depth||5,beam:opt.beam||80,useRange:opt.useRange!==false,useLg:opt.useLg,useTm:opt.useTm});
  let r=it.next();while(!r.done)r=it.next();const F=r.value;if(!F)return [];
  const out=[];
- for(let d=1;d<F.byDepth.length;d++){const s=F.byDepth[d];if(!s)continue;const g=genResult(F,s.ids),k=genKeep(g),kept=its.filter(k);const c=count(kept);if(c.n<5)continue;
+ for(let d=1;d<F.byDepth.length;d++){const s=F.byDepth[d];if(!s)continue;const g=genResult(F,s.ids);if(opt.minDepth&&g.changes.length<opt.minDepth)continue;const k=genKeep(g),kept=its.filter(k);const c=count(kept);if(c.n<5)continue;
   out.push({type,depth:d,...g,keys:new Map(kept.map(i=>[i.key,i])),n:c.n,won:c.won,rate:c.won/c.n*100,w:wl(c.won,c.n)});}
  // also the raw type (no conditions) as a weak option
+ if(opt.minDepth)return out.filter((x,i,a)=>a.findIndex(y=>y.n===x.n&&y.won===x.won)===i);
  const c0=count(its);out.push({type,depth:0,changes:[],rules:[],bestOnly:false,scopes:{},exclTypes:[],exclLeagues:[],exclTeams:[],keys:new Map(its.map(i=>[i.key,i])),n:c0.n,won:c0.won,rate:c0.won/c0.n*100,w:wl(c0.won,c0.n)});
  return out.filter((x,i,a)=>a.findIndex(y=>y.n===x.n&&y.won===x.won)===i);
 }
@@ -1664,15 +1665,30 @@ export function* labIter(S,opt){
  const pe=labEval(arms.map(a=>({...a,keys:new Map(proof.filter(i=>i.type===a.type).filter(genKeep(a)).map(i=>[i.key,i]))})),proofDays,opt.cap);
  const proofList=[...pe.picks.values()].map(({i,a})=>({day:i.day,date:i.leg.fixture.date,match:`${i.leg.fixture.home} – ${i.leg.fixture.away}`,league:i.leg.fixture.league,type:i.type,label:typeLabel(i.type),won:i.status==='won',arm:typeLabel(a.type)})).sort((x,y)=>x.date.localeCompare(y.date));
  const learnDays=[...E2.days.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([d,v])=>({day:d,...v}));
- return {arms:labSummary(arms),learn:{n:E2.n,won:E2.won,perDay:E2.perDay,zero:E2.zero,bad:E2.bad,days:F.days.length,from:F.days[0],to:F.days[F.days.length-1],dayList:learnDays},valid,proof:{days:proofDays,n:pe.n,won:pe.won,perDay:pe.perDay,list:proofList},items:items.length,opt:{cap:opt.cap,range:opt.range,strict:opt.strict,days:opt.days,types}};
+ return {arms:labSummary(arms),learn:{n:E2.n,won:E2.won,perDay:E2.perDay,zero:E2.zero,bad:E2.bad,days:F.days.length,from:F.days[0],to:F.days[F.days.length-1],dayList:learnDays},valid,proof:{days:proofDays,n:pe.n,won:pe.won,perDay:pe.perDay,list:proofList},items:items.length,opt:{cap:opt.cap,range:opt.range,strict:opt.strict,days:opt.days,types,depth:opt.depth,minDepth:opt.minDepth||0}};
 }
 export function labPreset(res,name){
- const arms=res.arms.map(a=>({types:[a.type],label:a.label,rate:Math.round(a.rate*10)/10,n:a.n,filter:{rules:a.rules,...(a.bestOnly?{bestOnly:true}:{})},...(Object.keys(a.scopes||{}).length?{historyFilter:{scopes:a.scopes}}:{}),minScore:100,changes:a.changes}));
+ const arms=res.arms.map(a=>({types:[a.type],label:a.label,rate:Math.round(a.rate*10)/10,n:a.n,won:a.won,depth:a.depth,excl:{leagues:a.exclLeagues||[],teams:a.exclTeams||[]},filter:{rules:a.rules,...(a.bestOnly?{bestOnly:true}:{})},...(Object.keys(a.scopes||{}).length?{historyFilter:{scopes:a.scopes}}:{}),minScore:100,changes:a.changes}));
  const ll={leagues:[...new Set(res.arms.flatMap(a=>a.exclLeagues||[]))],teams:[...new Set(res.arms.flatMap(a=>a.exclTeams||[]))]};
  const kept=new Set(res.arms.map(a=>a.type));
  return {kind:'preset',name,createdAt:new Date().toISOString(),arms,filter:arms[0].filter,...(arms[0].historyFilter?{historyFilter:arms[0].historyFilter}:{}),minScore:100,rangeMode:false,supportPercent:75,ids:[],reference:{},couponGroupName:false,...(res.opt.cap?{dailyCap:res.opt.cap}:{}),excludeTypes:ALL_TYPES.filter(t=>!kept.has(t)),...(ll.leagues.length||ll.teams.length?{lockLists:ll,lockOn:false}:{}),
   lab:{cap:res.opt.cap,range:res.opt.range,strict:res.opt.strict,days:res.opt.days,learn:{n:res.learn.n,won:res.learn.won,perDay:res.learn.perDay},valid:res.valid?{n:res.valid.test.n,won:res.valid.test.won}:null,proof:{n:res.proof.n,won:res.proof.won}},
+  labView:{valid:res.valid||null,learn:{n:res.learn.n,won:res.learn.won,perDay:res.learn.perDay,zero:res.learn.zero,bad:res.learn.bad,days:res.learn.days,from:res.learn.from,to:res.learn.to},opt:res.opt},
   note:'Filtre Laboratuvarı: '+arms.map(a=>a.label+' ('+(a.changes.length?a.changes.join('; '):'koşulsuz')+')').join(' | ')};
+}
+
+// Kayıtlı Lab filtresinin ispatı: günlük takip günlerinde (kayıttan sonra eklenenler dahil) hangi maçları verirdi
+export function* labProofIter(S,preset,proofDays){
+ proofDays=(proofDays||[]).slice().sort();const PA=preset.arms||[];if(!proofDays.length||!PA.length)return {days:proofDays,n:0,won:0,perDay:0,list:[]};
+ const ll=preset.lockLists||{},types=[...new Set(PA.map(a=>a.types[0]))];
+ const first=Date.parse(proofDays[0]+'T00:00:00Z'),days=Math.max(2,Math.ceil((Date.now()-first)/864e5)+2);
+ let items=null;{const it=generatorItemsIter(S,types,days);let x=it.next();while(!x.done){yield {done:x.value.done,total:x.value.total};x=it.next();}items=x.value;}
+ const proof=items.filter(i=>proofDays.includes(i.day));
+ const arms=PA.map(a=>{const ex=a.excl||{leagues:ll.leagues||[],teams:ll.teams||[]};const g={rules:a.filter?.rules||[],bestOnly:!!a.filter?.bestOnly,scopes:a.historyFilter?.scopes||{},exclLeagues:ex.leagues,exclTeams:ex.teams};const t=a.types[0],k=genKeep(g);
+  return {type:t,rate:a.rate||0,keys:new Map(proof.filter(i=>i.type===t).filter(k).map(i=>[i.key,i]))};});
+ const pe=labEval(arms,proofDays,preset.dailyCap||preset.lab?.cap);
+ const list=[...pe.picks.values()].map(({i})=>({day:i.day,date:i.leg.fixture.date,match:`${i.leg.fixture.home} – ${i.leg.fixture.away}`,league:i.leg.fixture.league,type:i.type,label:typeLabel(i.type),won:i.status==='won'})).sort((x,y)=>x.date.localeCompare(y.date));
+ return {days:proofDays,n:pe.n,won:pe.won,perDay:pe.perDay,list};
 }
 
 // ---- Kupon tutma ihtimali: filtre + lig + takımlar + genel geçmiş, örneklem büyüklüğüne göre ağırlıklı ----
