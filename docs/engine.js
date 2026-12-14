@@ -1686,9 +1686,10 @@ export function* labProofIter(S,preset,proofDays){
  const proof=items.filter(i=>proofDays.includes(i.day));
  const arms=PA.map(a=>{const ex=a.excl||{leagues:ll.leagues||[],teams:ll.teams||[]};const g={rules:a.filter?.rules||[],bestOnly:!!a.filter?.bestOnly,scopes:a.historyFilter?.scopes||{},exclLeagues:ex.leagues,exclTeams:ex.teams};const t=a.types[0],k=genKeep(g);
   return {type:t,rate:a.rate||0,keys:new Map(proof.filter(i=>i.type===t).filter(k).map(i=>[i.key,i]))};});
- const pe=labEval(arms,proofDays,preset.dailyCap||preset.lab?.cap);
+ const pool={};for(const d of proofDays)pool[d]=[];{const seen=new Set();for(const A of arms)for(const i of A.keys.values()){const k=i.leg.fixture.url+'|'+i.type;if(seen.has(k))continue;seen.add(k);if(pool[i.day])pool[i.day].push({leg:i.leg,status:i.status});}}
+ const pe=labEval(arms,proofDays,'dailyCap' in preset?preset.dailyCap:preset.lab?.cap);
  const list=[...pe.picks.values()].map(({i})=>({day:i.day,date:i.leg.fixture.date,match:`${i.leg.fixture.home} – ${i.leg.fixture.away}`,league:i.leg.fixture.league,type:i.type,label:typeLabel(i.type),won:i.status==='won'})).sort((x,y)=>x.date.localeCompare(y.date));
- return {days:proofDays,n:pe.n,won:pe.won,perDay:pe.perDay,list};
+ return {days:proofDays,n:pe.n,won:pe.won,perDay:pe.perDay,list,pool};
 }
 
 // ---- Kupon tutma ihtimali: filtre + lig + takımlar + genel geçmiş, örneklem büyüklüğüne göre ağırlıklı ----
