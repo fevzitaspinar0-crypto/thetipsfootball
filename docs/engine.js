@@ -1721,3 +1721,86 @@ export function* probItemsIter(S,types,days,need={}){
    if(need.hist){try{it.hist=itemHistory(S,it);}catch{it.hist={};}}out.push(it);}}
  return out;
 }
+
+// ================= 🔬 Derin filtre arama (yalnız Filtre Lab) =================
+// Skordan türetilen tahmin türleri: sitenin tahmini gerekmez; arşivdeki her maç için sonuç skordan hesaplanır.
+export const DEEP_TYPES=[
+ ['ms1','MS 1',(h,a)=>h>a],['msx','MS X',(h,a)=>h===a],['ms2','MS 2',(h,a)=>h<a],
+ ['dc1x','1X',(h,a)=>h>=a],['dcx2','X2',(h,a)=>h<=a],['dc12','12',(h,a)=>h!==a],
+ ['t05o','Toplam 0.5 Üst',(h,a)=>h+a>=1],['t15o','Toplam 1.5 Üst',(h,a)=>h+a>=2],['t15u','Toplam 1.5 Alt',(h,a)=>h+a<=1],
+ ['t25o','Toplam 2.5 Üst',(h,a)=>h+a>=3],['t25u','Toplam 2.5 Alt',(h,a)=>h+a<=2],['t35o','Toplam 3.5 Üst',(h,a)=>h+a>=4],
+ ['t35u','Toplam 3.5 Alt',(h,a)=>h+a<=3],['t45u','Toplam 4.5 Alt',(h,a)=>h+a<=4],
+ ['bttsy','KG Var',(h,a)=>h>0&&a>0],['bttsn','KG Yok',(h,a)=>h===0||a===0],
+ ['hg05o','Ev 0.5 Üst',(h)=>h>=1],['hg05u','Ev 0.5 Alt (ev gol atamaz)',(h)=>h===0],['hg15o','Ev 1.5 Üst',(h)=>h>=2],['hg15u','Ev 1.5 Alt',(h)=>h<=1],['hg25o','Ev 2.5 Üst',(h)=>h>=3],['hg25u','Ev 2.5 Alt',(h)=>h<=2],
+ ['ag05o','Dep 0.5 Üst',(h,a)=>a>=1],['ag05u','Dep 0.5 Alt (dep gol atamaz)',(h,a)=>a===0],['ag15o','Dep 1.5 Üst',(h,a)=>a>=2],['ag15u','Dep 1.5 Alt',(h,a)=>a<=1],['ag25o','Dep 2.5 Üst',(h,a)=>a>=3],['ag25u','Dep 2.5 Alt',(h,a)=>a<=2],
+ ['h2p','Ev 2+ farkla kazanır',(h,a)=>h-a>=2],['a2p','Dep 2+ farkla kazanır',(h,a)=>a-h>=2],
+ ['dc1x15o','1X ve 1.5 Üst',(h,a)=>h>=a&&h+a>=2],['dcx215o','X2 ve 1.5 Üst',(h,a)=>h<=a&&h+a>=2],['dc1x35u','1X ve 3.5 Alt',(h,a)=>h>=a&&h+a<=3],['dcx235u','X2 ve 3.5 Alt',(h,a)=>h<=a&&h+a<=3],
+];
+const DT=new Map(DEEP_TYPES.map(([k,l,f])=>[k,{k,l,f}]));
+export function deepTypeLabel(k){return DT.get(k)?.l||k;}
+const DM=Object.keys(archiveMetrics);
+const fmtN=v=>String(Math.round(v*100)/100).replace('.',',');
+export function deepCondText(c){const L=archiveMetrics[c.metric]||c.metric;return c.op==='gte'?`${L} ≥ ${fmtN(c.value)}`:c.op==='lte'?`${L} ≤ ${fmtN(c.value)}`:c.op==='between'?`${L} ${fmtN(c.value)}–${fmtN(c.max)} arası`:`${L} ${fmtN(c.value)}–${fmtN(c.max)} DIŞINDA`;}
+function deepOk(v,c){if(!Number.isFinite(v))return false;return c.op==='gte'?v>=c.value:c.op==='lte'?v<=c.value:c.op==='between'?v>=c.value&&v<=c.max:(v<c.value||v>c.max);}
+// kenar payı: maç koşulların sınırına ne kadar uzak (0 = sınırda); her metrik kendi yayılımına bölünür
+function deepMargin(vals,conds,spread){let m=Infinity;for(const c of conds){const v=vals[c.metric],s=spread[c.metric]||1;let d;
+ if(c.op==='gte')d=(v-c.value)/s;else if(c.op==='lte')d=(c.value-v)/s;else if(c.op==='between')d=Math.min(v-c.value,c.max-v)/s;else d=(v<c.value?c.value-v:v-c.max)/s;if(d<m)m=d;}return m===Infinity?0:m;}
+export function deepRankText(r){if(!r)return '';if(r.kind==='margin')return 'koşullara en rahat uyan (kenar payı en büyük)';return `${archiveMetrics[r.metric]||r.metric} ${r.dir>0?'en yüksek':'en düşük'}`;}
+function deepRankKey(it,r,conds,spread){return r.kind==='margin'?deepMargin(it.values,conds,spread):(r.dir>0?1:-1)*(Number.isFinite(it.values[r.metric])?it.values[r.metric]:-1e9*(r.dir>0?1:-1));}
+const CUPX=/cup|copa|coupe|pokal|kupa|trophy|shield|playoff|play-off|qualif/i;
+function deepCoupon(dayItems,f){// dayItems: o günün maçları; f: {type,conds,rank,spread,N,noCup}
+ const T=DT.get(f.type);let c=dayItems.filter(it=>f.conds.every(k=>deepOk(it.values[k.metric],k)));
+ if(f.noCup){const nc=c.filter(it=>!CUPX.test(it.league||''));if(nc.length>=f.N)c=nc;}
+ if(c.length<f.N)return {n:c.length,picks:null};
+ const s=c.map(it=>({it,k:deepRankKey(it,f.rank,f.conds,f.spread)})).sort((a,b)=>b.k-a.k||String(a.it.url).localeCompare(String(b.it.url))).slice(0,f.N);
+ const picks=s.map(({it})=>({home:it.home,away:it.away,league:it.league,date:it.date,url:it.url,key:it.key,st:it.goals?(T.f(it.goals[0],it.goals[1])?'won':'lost'):null,score:it.goals?it.goals.join('-'):null}));
+ const res=picks.some(p=>p.st==='lost')?'lost':picks.every(p=>p.st==='won')?'won':'pending';return {n:c.length,picks,res};}
+function wlb(w,n){if(!n)return 0;const z=1.64,p=w/n,d=1+z*z/n;return (p+z*z/(2*n)-z*Math.sqrt(p*(1-p)/n+z*z/(4*n*n)))/d;}
+function deepFixtureItems(S,from,to,excl){const out=[];for(const f of S.archive.fixtures.values()){if(!Number.isFinite(f.settledAt)||!f.goals||f.start<from||f.start>=to)continue;const day=istDay.format(f.start);if(excl&&excl.has(day))continue;
+ let values={};try{values=S.archive.valuesFor(f,f.start,f.url)||{};}catch{}if(Object.keys(values).length<6)continue;out.push({key:archiveKey(f),home:f.home,away:f.away,league:f.league,date:f.date,url:f.url,start:f.start,day,values,goals:f.goals});}
+ return out.sort((a,b)=>a.start-b.start);}
+export function* deepIter(S,opt){
+ const now=Date.now(),proof=new Set(opt.proofDays||[]),today=istDay.format(now),excl=new Set([...proof,today]);
+ const from=opt.days?now-opt.days*864e5:0;yield {phase:'Maçlar hazırlanıyor',done:0,total:1};
+ const items=deepFixtureItems(S,from,now,excl);const days=[...new Set(items.map(i=>i.day))].sort();
+ if(days.length<10)return {few:true,days:days.length};
+ const split=days[Math.floor(days.length*0.75)],tr=items.filter(i=>i.day<split),te=items.filter(i=>i.day>=split),trDays=days.filter(d=>d<split),teDays=days.filter(d=>d>=split);
+ const n=tr.length,W=Math.ceil(n/32);const bits=()=>new Uint32Array(W);const pc=x=>{x-=(x>>>1)&0x55555555;x=(x&0x33333333)+((x>>>2)&0x33333333);return(((x+(x>>>4))&0x0F0F0F0F)*0x01010101)>>>24;};
+ const spread={};const Q=opt.mode==='full'?20:12;const conds=[];
+ for(const m of DM){const vs=tr.map(i=>i.values[m]).filter(Number.isFinite).sort((a,b)=>a-b);if(vs.length<n*0.3)continue;const q=[];for(let i=1;i<Q;i++){const v=vs[Math.floor(vs.length*i/Q)];if(!q.includes(v))q.push(v);}
+  spread[m]=Math.max(1e-6,vs[Math.floor(vs.length*0.9)]-vs[Math.floor(vs.length*0.1)]);
+  for(const t of q){conds.push({metric:m,op:'gte',value:t},{metric:m,op:'lte',value:t});}
+  for(let a=0;a<q.length;a++)for(let b=a+1;b<q.length;b++){conds.push({metric:m,op:'between',value:q[a],max:q[b]},{metric:m,op:'outside',value:q[a],max:q[b]});}}
+ const CB=conds.map((c,ci)=>{const b=bits();tr.forEach((it,i)=>{if(deepOk(it.values[c.metric],c))b[i>>5]|=1<<(i&31);});return b;});
+ const trD=trDays.length,N=opt.N,minN=Math.ceil(trD*N*1.15),beam=opt.mode==='full'?16:8,depth=opt.depth||5,minD=opt.minDepth||0;
+ const cand=[];let step=0;const totalSteps=opt.types.length*depth;
+ for(const tk of opt.types){const T=DT.get(tk);if(!T)continue;const Wb=bits();tr.forEach((it,i)=>{if(T.f(it.goals[0],it.goals[1]))Wb[i>>5]|=1<<(i&31);});
+  const all=bits();for(let i=0;i<n;i++)all[i>>5]|=1<<(i&31);let B=[{ids:[],b:all,sc:0}];const seen=new Set();
+  for(let d=0;d<depth;d++){step++;yield {phase:`${T.l} · ${d+1}. koşul aranıyor`,done:step,total:totalSteps};const next=[];
+   for(const st of B)for(let ci=0;ci<conds.length;ci++){if(st.ids.some(j=>conds[j].metric===conds[ci].metric))continue;const cb=CB[ci],sb=st.b;let k=0,w=0;for(let x=0;x<W;x++){const v=sb[x]&cb[x];if(v){k+=pc(v);w+=pc(v&Wb[x]);}}
+    if(k<minN)continue;const sc=wlb(w,k);const ids=[...st.ids,ci].sort((a,b)=>a-b),sig=ids.join(',');if(seen.has(sig))continue;seen.add(sig);next.push({ids,sc,k,w,cb,sb});}
+   next.sort((a,b)=>b.sc-a.sc);const top=[];const sigs=new Set();for(const x of next){const s2=x.k+'/'+x.w;if(sigs.has(s2))continue;sigs.add(s2);const b=bits();for(let i=0;i<W;i++)b[i]=x.sb[i]&x.cb[i];top.push({ids:x.ids,b,sc:x.sc,k:x.k,w:x.w});if(top.length>=beam)break;}
+   if(!top.length)break;B=top;if(d+1>=minD)for(const x of top.slice(0,beam))cand.push({type:tk,ids:x.ids,sc:x.sc,k:x.k,w:x.w});}}
+ // kupon değerlendirmesi: her aday için her sıralama kuralı denenir (öğrenme günleri), seçilen kural sınama günlerinde ölçülür
+ yield {phase:'Kupon kuralları deneniyor',done:0,total:1};
+ const byDay=(arr)=>{const m=new Map();for(const it of arr){if(!m.has(it.day))m.set(it.day,[]);m.get(it.day).push(it);}return m;};
+ const TRD=byDay(tr),TED=byDay(te),rules=[{kind:'margin'},...DM.filter(m=>spread[m]).flatMap(m=>[{kind:'metric',metric:m,dir:1},{kind:'metric',metric:m,dir:-1}])];
+ const evalF=(f,dayMap,dayList)=>{let cd=0,won=0,lost=0,lw=0,ll=0;const per={};for(const d of dayList){const r=deepCoupon(dayMap.get(d)||[],f);per[d]=r;if(!r.picks)continue;cd++;if(r.res==='won')won++;else if(r.res==='lost')lost++;for(const p of r.picks){if(p.st==='won')lw++;else if(p.st==='lost')ll++;}}return {days:dayList.length,cd,won,lost,lw,ll,rate:cd?won/cd:0,per};};
+ const uniq=new Map();for(const c of cand.sort((a,b)=>b.sc-a.sc)){const s=c.type+'|'+c.ids.join(',');if(!uniq.has(s))uniq.set(s,c);}
+ const PT=opt.mode==='full'?14:7,cnt={},C2=[...uniq.values()].filter(c=>(cnt[c.type]=(cnt[c.type]||0)+1)<=PT),out=[];let ci2=0;
+ for(const c of C2){ci2++;if(ci2%4===0)yield {phase:`Kupon kuralları deneniyor · ${ci2}/${C2.length}`,done:ci2,total:C2.length};
+  const cs=c.ids.map(i=>conds[i]);let best=null;
+  for(const r of rules){const f={type:c.type,conds:cs,rank:r,spread,N,noCup:true};const e=evalF(f,TRD,trDays);if(e.cd<Math.max(8,trD*0.3))continue;const s=e.won-e.lost*0.5+e.cd*0.01;if(!best||s>best.s)best={s,r,e};}
+  if(!best)continue;const f={type:c.type,conds:cs,rank:best.r,spread,N,noCup:true};const t=evalF(f,TED,teDays);
+  out.push({type:c.type,conds:cs,rank:best.r,spread,N,noCup:true,train:{...best.e,per:undefined},test:{...t,per:undefined},itemRate:c.w/c.k,itemN:c.k});}
+ const tgt=opt.target||0.8;
+ out.sort((a,b)=>{const pa=a.train.rate>=tgt&&a.test.rate>=tgt?1:0,pb=b.train.rate>=tgt&&b.test.rate>=tgt?1:0;return pb-pa||(b.test.rate*b.test.cd+b.train.rate*b.train.cd)/(b.test.cd+b.train.cd||1)-(a.test.rate*a.test.cd+a.train.rate*a.train.cd)/(a.test.cd+a.train.cd||1)||b.train.cd-a.train.cd;});
+ const comb=x=>(x.test.won+x.train.won)/((x.test.cd+x.train.cd)||1);
+ const res=[],sg=new Set();for(const x of out){if(comb(x)<tgt-0.15)continue;const s=x.type+'|'+x.rank.kind+(x.rank.metric||'')+'|'+x.train.won+'/'+x.test.won;if(sg.has(s))continue;sg.add(s);const tc=res.filter(y=>y.type===x.type).length;if(tc>=3)continue;res.push(x);if(res.length>=15)break;}
+ return {results:res,split,trDays:trD,best:out[0]?{rate:comb(out[0]),type:out[0].type}:null,teDays:teDays.length,tested:conds.length*beam*depth*opt.types.length,items:items.length,target:tgt};
+}
+export function deepProof(S,f,proofDays){const ds=[...(proofDays||[])].sort();if(!ds.length)return {days:[],per:{}};const from=Date.parse(ds[0]+'T00:00:00+03:00'),to=Date.parse(ds[ds.length-1]+'T00:00:00+03:00')+864e5;
+ const items=deepFixtureItems(S,from,to,null),m=new Map();for(const it of items){if(!m.has(it.day))m.set(it.day,[]);m.get(it.day).push(it);}const per={};for(const d of ds)per[d]=deepCoupon(m.get(d)||[],f);return {days:ds,per};}
+export function deepToday(S,f,day){const snap=S.snapshot;if(!snap?.rows)return {err:'Bugünün fikstürü yüklenmemiş.'};const cap=Date.parse(snap.capturedAt);const rows=accountFootRows(snap,Number.isFinite(cap)?cap-1:Date.now()).rows.filter(r=>istDay.format(Date.parse(r.date))===day);
+ const start=Date.parse(day+'T00:00:00+03:00');const items=rows.map(r=>{let values={};try{values=S.archive.valuesFor(r,start,r.url)||{};}catch{}const key=archiveKey(r),fx=S.archive.fixtures.get(key);return {key,home:r.home,away:r.away,league:r.league,date:r.date,url:r.url,day,values,goals:fx&&Number.isFinite(fx.settledAt)?fx.goals:null};}).filter(i=>Object.keys(i.values).length>=6);
+ return deepCoupon(items,f);}
