@@ -191,8 +191,8 @@ export function parseFootInsights(html) {
                 continue;
             const selection = parseFootSelection(market, textOf(sel), teams);
             if (selection) {
-                const trustNode = byClass(cell, 'x-p')[0], m = trustNode && textOf(trustNode).match(/^Trust ([0-9]|10)$/);
-                selections.push({ ...selection, trust: m ? Number(m[1]) : null });
+                const trustNode = byClass(cell, 'x-p')[0], m = trustNode && textOf(trustNode).match(/^Trust (10(?:\.0)?|[0-9](?:\.[0-9])?)$/), tx = m ? Number(m[1]) : null;
+                selections.push({ ...selection, trust: tx === null ? null : Math.round(tx), trustX: tx });
             }
         }
         if (selections.length)
@@ -477,7 +477,7 @@ export function archiveListMatch(f) {
     const { id, home, away, date, url, league } = f, { score, matched, total } = f.fit;
     const best = verifiedArchiveBest(f.best, date) ? { market: f.best.market, predicted: f.best.predicted, publishedAt: f.best.publishedAt } : undefined;
     const first = f.selections?.[0], pick = first && markets.test(first.market + '/' + first.predicted) ? { market: first.market, predicted: first.predicted, label: first.label, trust: Number.isInteger(first.trust) ? first.trust : null } : undefined;
-    const couponPicks = f.couponPicks?.filter(p => markets.test(p.market + '/' + p.predicted)).map(({ market, predicted, label, trust, conditionFit }) => ({ market, predicted, label, conditionFit, trust: Number.isInteger(trust) ? trust : null }));
+    const couponPicks = f.couponPicks?.filter(p => markets.test(p.market + '/' + p.predicted)).map(({ market, predicted, label, trust, trustX, conditionFit }) => ({ market, predicted, label, conditionFit, trust: Number.isInteger(trust) ? trust : null, ...(Number.isFinite(trustX) ? { trustX } : {}) }));
     return { id, home, away, date, url, league, fit: { score, matched, total }, ...(couponPicks?.length ? { couponPicks } : {}), ...(pick ? { firstPick: pick } : {}), ...(best ? { best } : {}), status: 'pending' };
 }
 export function settleArchiveList(matches, index, now = Date.now()) {
@@ -616,7 +616,7 @@ export function accountFootRows(data,now=Date.now()){
   if([home,away,date,path].some(x=>typeof x!=='string'||!x.length)||!/(?:Z|[+-]\d{2}:\d{2})$/i.test(date)||!Number.isFinite(Date.parse(date))||Date.parse(date)<=now||Date.parse(date)<=captured)continue;
   const stamp=path.match(/^\/predictions\/[a-z0-9-]+-(\d{4}-\d{2}-\d{2})\/$/)?.[1];
   if(!stamp||!Number.isFinite(Date.parse(stamp))||Math.abs(Date.parse(stamp)-Date.parse(date.slice(0,10)))>86400000){rejected.push({home,away,date,reason:'Kaynak bağlantısındaki tarih ile başlama tarihi çelişiyor.'});continue;}
-  const selections=[['result',result],['goals',goals],['btts',btts]].flatMap(([kind,label])=>typeof label==='string'?(()=>{const s=parseFootSelection(kind,label,[home,away]);if(!s)return [];const t=trusts?.[kind];return [{...s,trust:Number.isInteger(t)&&t>=0&&t<=10?t:null}];})():[]);
+  const selections=[['result',result],['goals',goals],['btts',btts]].flatMap(([kind,label])=>typeof label==='string'?(()=>{const s=parseFootSelection(kind,label,[home,away]);if(!s)return [];const t=trusts?.[kind],tx=trusts?.x?.[kind];return [{...s,trust:Number.isInteger(t)&&t>=0&&t<=10?t:null,...(Number.isFinite(tx)&&tx>=0&&tx<=10?{trustX:tx}:{})}];})():[]);
   if(!selections.length)continue;
   rows.push({home,away,date:new Date(date).toISOString(),url:'https://footinsights.com'+path,league:typeof league==='string'?league:null,selections,capturedAt:data.capturedAt,entryMode:'account_import'});
  }
@@ -655,7 +655,7 @@ function lockAwareList(matches,excl){
   if(m.couponPicks)m.couponPicks=m.couponPicks.map(p=>({...p,rank:rk(p)}));if(m.firstPick)m.firstPick={...m.firstPick,rank:rk(m.firstPick)};
   if(!excl.size)return [m];
   const locked=(m.couponPicks||[]).filter(p=>excl.has(k(p))).map(({market,predicted,label})=>({market,predicted,label}));
-  if(m.firstPick&&excl.has(k(m.firstPick))){const alt=(m.couponPicks||[]).find(p=>!excl.has(k(p)));if(!alt)return [];m.firstPick={market:alt.market,predicted:alt.predicted,label:alt.label,trust:alt.trust,rank:alt.rank};}
+  if(m.firstPick&&excl.has(k(m.firstPick))){const alt=(m.couponPicks||[]).find(p=>!excl.has(k(p)));if(!alt)return [];m.firstPick={market:alt.market,predicted:alt.predicted,label:alt.label,trust:alt.trust,trustX:alt.trustX,rank:alt.rank};}
   if(m.couponPicks)m.couponPicks=m.couponPicks.filter(p=>!excl.has(k(p)));
   return [{...m,...(locked.length?{lockedTips:locked}:{})}];});
 }
@@ -819,7 +819,7 @@ export function pageOdds(html){const out=new Map();for(const m of html.matchAll(
 export function snapshotFromPage(rawHtml,capturedAt){
  const html=cleanFootHtml(rawHtml),page=parseFootInsights(html),lg=pageLeagues(html),od=pageOdds(html);
  const kind=m=>m==='1x2'||m==='dc'?'result':m==='btts'?'btts':'goals';
- const rows=page.rows.map(r=>{const path=new URL(r.url).pathname,by={},trust={};for(const s of r.selections){by[kind(s.market)]=s.sourceLabel;if(Number.isInteger(s.trust))trust[kind(s.market)]=s.trust;}
+ const rows=page.rows.map(r=>{const path=new URL(r.url).pathname,by={},trust={};for(const s of r.selections){by[kind(s.market)]=s.sourceLabel;if(Number.isInteger(s.trust))trust[kind(s.market)]=s.trust;if(Number.isFinite(s.trustX))(trust.x||(trust.x={}))[kind(s.market)]=s.trustX;}
   const o=od.get(path),oo={};if(o)for(const k of Object.keys(by))if(by[k]&&o[k])oo[k]=o[k];return [r.home,r.away,r.date,path,r.league??lg.get(path)??null,by.result??null,by.goals??null,by.btts??null,trust,...(Object.keys(oo).length?[oo]:[])];});
  return {capturedAt,meta:{mode:'saved signed-in page',source:'https://footinsights.com/predictions/',locked:page.locked},rows,stats:{matches:rows.length,selections:page.rows.reduce((n,r)=>n+r.selections.length,0),withTrust:page.rows.reduce((n,r)=>n+r.selections.filter(s=>Number.isInteger(s.trust)).length,0),withOdds:rows.reduce((n,r)=>n+Object.keys(r[9]||{}).length,0),locked:page.locked}};
 }
@@ -1347,7 +1347,7 @@ export function dailyRecord(S,preset,day){
   const fixture={home:m.home,away:m.away,date:m.date,url:m.url,league:m.league},fp=lm.firstPick,all=m.couponPicks??m.selections??[];
   const full=all.find(p=>k(p)===k(fp))||fp;
   const selection={market:fp.market,predicted:fp.predicted,label:fp.label||footPredictionLabel(fp.market,fp.predicted),trust:Number.isInteger(full.trust)?full.trust:null};
-  const others=all.filter(p=>k(p)!==k(fp)).map(p=>({market:p.market,predicted:p.predicted,label:p.label||footPredictionLabel(p.market,p.predicted),trust:Number.isInteger(p.trust)?p.trust:null,fit:p.conditionFit?.score??null,...(p.locked?{locked:true}:{})}));
+  const others=all.filter(p=>k(p)!==k(fp)).map(p=>({market:p.market,predicted:p.predicted,label:p.label||footPredictionLabel(p.market,p.predicted),trust:Number.isInteger(p.trust)?p.trust:null,...(Number.isFinite(p.trustX)?{trustX:p.trustX}:{}),fit:p.conditionFit?.score??null,...(p.locked?{locked:true}:{})}));
   legs.push({key:manualCandidateKey({fixture,selection}),fixture,selection,score:full.conditionFit?.score??m.fit.score,full:m.fit.matched===m.fit.total,others});}
  return {presetId:preset.id,name:preset.name,day,count:legs.length,legs,...(legs.length?{}:{note:r.upcomingExpired?'Fikstür verisi yoktu veya eskiydi.':'Bu filtreye uyan yaklaşan maç yoktu.'})};
 }
