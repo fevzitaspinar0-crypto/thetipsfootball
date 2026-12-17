@@ -1811,7 +1811,7 @@ export const SIM_DEFAULT=['ms1','msx','ms2','dc1x','dcx2','dc12','t15o','t15u','
 export const SIM_REV=Object.fromEntries(Object.entries(SIM_SITE).map(([a,b])=>[b,a]));
 function simTeams(url){const s=String(url||'').replace(/\/+$/,'').split('/').pop().replace(/-\d{4}-\d{2}-\d{2}$/,'');const i=s.indexOf('-vs-');return i<0?[s,s]:[s.slice(0,i),s.slice(i+4)];}
 function simCat(m){return m==='1x2'||m==='dc'?'result':m.startsWith('ou')?'goals':m==='btts'?'both':null;}
-const SIM_F=['gf','ga','btts','o25','cs','pts'];
+const SIM_F=['gf','ga','btts','o25','cs','pts'];let SIM_VENUE=true;export function simSetVenue(v){SIM_VENUE=!!v;}
 function simTeamFeat(L){if(!L||!L.length)return null;const R=L.slice(-10),n=R.length,o={n};o.gf=R.reduce((a,x)=>a+x.f,0)/n;o.ga=R.reduce((a,x)=>a+x.g,0)/n;o.btts=R.filter(x=>x.f>0&&x.g>0).length/n;o.o25=R.filter(x=>x.f+x.g>=3).length/n;o.cs=R.filter(x=>x.g===0).length/n;o.pts=R.reduce((a,x)=>a+(x.f>x.g?3:x.f===x.g?1:0),0)/n;return o;}
 export function simIndex(rows){const M=new Map();
  for(const r of rows){const sc=String(r.score||'').split('–').map(Number);if(sc.length!==2||sc.some(x=>!Number.isInteger(x)))continue;let m=M.get(r.url);
@@ -1819,13 +1819,13 @@ export function simIndex(rows){const M=new Map();
   if(r.market==='result'||r.market==='goals'||r.market==='both'||r.market==='best'){m.fp[r.market]=r.predicted;if(r.market!=='best'){const id=SIM_SITE[r.predicted];if(id){(m.siteIds||(m.siteIds=[])).includes(id)||m.siteIds.push(id);}}}
   else{const id=SIM_SITE[r.market+'/'+r.predicted];if(id)m.site[id]=r.correct?1:0;}}
  const L=[...M.values()].sort((a,b)=>a.t-b.t),T=new Map(),add=(k,f,g)=>{let a=T.get(k);if(!a)T.set(k,a=[]);a.push({f,g});};
- for(const m of L){m.fh=simTeamFeat(T.get(m.th));m.fa=simTeamFeat(T.get(m.ta));add(m.th,m.h,m.a);add(m.ta,m.a,m.h);}
+ for(const m of L){m.fh=simTeamFeat(T.get(m.th));m.fa=simTeamFeat(T.get(m.ta));m.vh=simTeamFeat(T.get('H:'+m.th));m.va=simTeamFeat(T.get('A:'+m.ta));add(m.th,m.h,m.a);add(m.ta,m.a,m.h);add('H:'+m.th,m.h,m.a);add('A:'+m.ta,m.a,m.h);}
  // ölçek: özelliklerin yayılımı
  const sd={};for(const k of SIM_F){const v=L.flatMap(m=>[m.fh?.[k],m.fa?.[k]]).filter(Number.isFinite);const mu=v.reduce((a,b)=>a+b,0)/(v.length||1);sd[k]=Math.sqrt(v.reduce((a,b)=>a+(b-mu)**2,0)/(v.length||1))||1;}
  return {L,T,sd};}
 function simDist(q,m,sd){let fp=0,fn=0;for(const c of ['result','goals','both']){const a=q.fp[c];if(!a)continue;fn++;const b=m.fp[c];fp+=!b?0.6:a===b?0:a.split('/')[0]===b.split('/')[0]?0.5:1;}
  const fpd=fn?fp/fn:0.5;let s=0,k=0;
- for(const [x,y] of [[q.fh,m.fh],[q.fa,m.fa]]){if(!x||!y||x.n<3||y.n<3){s+=0.5*SIM_F.length;k+=SIM_F.length;continue;}for(const f of SIM_F){const d=(x[f]-y[f])/sd[f];s+=Math.min(4,d*d)/4;k++;}}
+ for(const [x,y] of (SIM_VENUE?[[q.fh,m.fh],[q.fa,m.fa],[q.vh,m.vh],[q.va,m.va]]:[[q.fh,m.fh],[q.fa,m.fa]])){if(!x||!y||x.n<3||y.n<3){s+=0.5*SIM_F.length;k+=SIM_F.length;continue;}for(const f of SIM_F){const d=(x[f]-y[f])/sd[f];s+=Math.min(4,d*d)/4;k++;}}
  const std=k?s/k:0.5,lg=q.league&&q.league===m.league?0:1;
  return {d:2*fpd+1.5*std+0.4*lg,fpSame:fn?['result','goals','both'].filter(c=>q.fp[c]&&q.fp[c]===m.fp[c]).length:0,fn,lg:!lg};}
 function wilsonLB(w,n,z=1.64){if(!n)return 0;const p=w/n,d=1+z*z/n;return (p+z*z/(2*n)-z*Math.sqrt(p*(1-p)/n+z*z/(4*n*n)))/d;}
@@ -1838,12 +1838,13 @@ export function simQuery(I,q,{K=100,before=Infinity,types=SIM_DEFAULT}={}){
  out.sort((a,b)=>b.lb-a.lb);
  const fpSame=N.filter(x=>x[2].fn&&x[2].fpSame===x[2].fn).length,lgSame=N.filter(x=>x[2].lg).length;
  const avg=(side,f)=>{const v=N.map(x=>x[1][side]?.[f]).filter(Number.isFinite);return v.length?v.reduce((a,b)=>a+b,0)/v.length:null;};
- return {q,best:out,neigh:N.slice(0,5).map(([d,m])=>({home:m.home,away:m.away,league:m.league,t:m.t,score:m.h+'–'+m.a,d})),fpSame,lgSame,maxD:N.length?N[N.length-1][0]:0,
+ const nbAll={};for(const side of ['fh','fa','vh','va'])for(const f of SIM_F)nbAll[side+'.'+f]=avg(side,f);
+ return {q,best:out,nbAll,neigh:N.slice(0,5).map(([d,m])=>({home:m.home,away:m.away,league:m.league,t:m.t,score:m.h+'–'+m.a,d})),fpSame,lgSame,maxD:N.length?N[N.length-1][0]:0,
   nb:{hgf:avg('fh','gf'),hga:avg('fh','ga'),agf:avg('fa','gf'),aga:avg('fa','ga')}};}
 // Bugünün maçlarından sorgu nesnesi: sitenin 3 öne çıkan tahmini + skorlardan takım özellikleri
 export function simTodayQueries(I,rows,now=Date.now()){return rows.filter(r=>Date.parse(r.date)>now).map(r=>{const [th,ta]=simTeams(r.url),fp={},tr={};
  for(const s of r.selections||[]){const c=simCat(s.market);if(c&&!fp[c]){fp[c]=s.market+'/'+s.predicted;tr[c]={t:s.trust,x:s.trustX,id:SIM_SITE[s.market+'/'+s.predicted]};}}
- return {url:r.url,home:r.home,away:r.away,league:r.league||'',date:r.date,t:Date.parse(r.date),th,ta,fp,tr,siteIds:Object.values(tr).map(x=>x.id).filter(Boolean),fh:simTeamFeat(I.T.get(th)),fa:simTeamFeat(I.T.get(ta))};});}
+ return {url:r.url,home:r.home,away:r.away,league:r.league||'',date:r.date,t:Date.parse(r.date),th,ta,fp,tr,siteIds:Object.values(tr).map(x=>x.id).filter(Boolean),vh:simTeamFeat(I.T.get('H:'+th)),va:simTeamFeat(I.T.get('A:'+ta)),fh:simTeamFeat(I.T.get(th)),fa:simTeamFeat(I.T.get(ta))};});}
 // Kuponları kurar: her maçtan en iyi tür, sonra en güvenilir maçlar
 export function simCoupons(results,{size=4,count=1,minRate=0}={}){const P=results.map(r=>{const b=r.best[0];return b&&b.rate>=minRate?{r,b}:null;}).filter(Boolean).sort((x,y)=>y.b.lb-x.b.lb);
  const C=[];for(let i=0;i<count;i++){const c=P.slice(i*size,(i+1)*size);if(c.length<size)break;C.push(c);}return C;}
