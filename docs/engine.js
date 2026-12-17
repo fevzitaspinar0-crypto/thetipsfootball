@@ -1346,7 +1346,7 @@ export function dailyRecord(S,preset,day){
  for(const m of r.matches){const lm=list.get(m.id);if(!lm?.firstPick)continue;
   const fixture={home:m.home,away:m.away,date:m.date,url:m.url,league:m.league},fp=lm.firstPick,all=m.couponPicks??m.selections??[];
   const full=all.find(p=>k(p)===k(fp))||fp;
-  const selection={market:fp.market,predicted:fp.predicted,label:fp.label||footPredictionLabel(fp.market,fp.predicted),trust:Number.isInteger(full.trust)?full.trust:null};
+  const selection={market:fp.market,predicted:fp.predicted,label:fp.label||footPredictionLabel(fp.market,fp.predicted),trust:Number.isInteger(full.trust)?full.trust:null,...(Number.isFinite(full.trustX)?{trustX:full.trustX}:{})};
   const others=all.filter(p=>k(p)!==k(fp)).map(p=>({market:p.market,predicted:p.predicted,label:p.label||footPredictionLabel(p.market,p.predicted),trust:Number.isInteger(p.trust)?p.trust:null,...(Number.isFinite(p.trustX)?{trustX:p.trustX}:{}),fit:p.conditionFit?.score??null,...(p.locked?{locked:true}:{})}));
   legs.push({key:manualCandidateKey({fixture,selection}),fixture,selection,score:full.conditionFit?.score??m.fit.score,full:m.fit.matched===m.fit.total,others});}
  return {presetId:preset.id,name:preset.name,day,count:legs.length,legs,...(legs.length?{}:{note:r.upcomingExpired?'Fikstür verisi yoktu veya eskiydi.':'Bu filtreye uyan yaklaşan maç yoktu.'})};
