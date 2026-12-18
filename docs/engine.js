@@ -1830,30 +1830,34 @@ function simDist(q,m,sd){let fp=0,fn=0;for(const c of ['result','goals','both'])
  return {d:2*fpd+1.5*std+0.4*lg,fpSame:fn?['result','goals','both'].filter(c=>q.fp[c]&&q.fp[c]===m.fp[c]).length:0,fn,lg:!lg};}
 function wilsonLB(w,n,z=1.64){if(!n)return 0;const p=w/n,d=1+z*z/n;return (p+z*z/(2*n)-z*Math.sqrt(p*(1-p)/n+z*z/(4*n*n)))/d;}
 // Bir sorgu maçı için en yakın K geçmiş maçı bulur ve her tür için tutma oranını verir.
-export function simQuery(I,q,{K=100,before=Infinity,types=SIM_DEFAULT}={}){
+export function simWon(k,h,a){const f=DT.get(k)?.f;return f?!!f(h,a):null;}
+export function simQuery(I,q,{K=100,before=Infinity,types=SIM_DEFAULT,show=5}={}){
  const C=[];for(const m of I.L){if(m.t>=before)break;if(m.url===q.url)continue;const r=simDist(q,m,I.sd);C.push([r.d,m,r]);}
  C.sort((a,b)=>a[0]-b[0]);const N=C.slice(0,K),out=[];
  const TY=q.siteIds?types.filter(k=>q.siteIds.includes(k)):types;
- for(const k of TY){const f=DT.get(k)?.f;if(!f)continue;let w=0;for(const [,m] of N)if(f(m.h,m.a))w++;out.push({k,w,n:N.length,rate:N.length?w/N.length:0,lb:wilsonLB(w,N.length)});}
+ const S=N.slice(0,show);for(const k of TY){const f=DT.get(k)?.f;if(!f)continue;let w=0;for(const [,m] of N)if(f(m.h,m.a))w++;let wS=0;for(const [,m] of S)if(f(m.h,m.a))wS++;out.push({k,w,n:N.length,rate:N.length?w/N.length:0,lb:wilsonLB(w,N.length),wS,nS:S.length,rateS:S.length?wS/S.length:0});}
  out.sort((a,b)=>b.lb-a.lb);
  const fpSame=N.filter(x=>x[2].fn&&x[2].fpSame===x[2].fn).length,lgSame=N.filter(x=>x[2].lg).length;
  const avg=(side,f)=>{const v=N.map(x=>x[1][side]?.[f]).filter(Number.isFinite);return v.length?v.reduce((a,b)=>a+b,0)/v.length:null;};
  const nbAll={};for(const side of ['fh','fa','vh','va'])for(const f of SIM_F)nbAll[side+'.'+f]=avg(side,f);
- return {q,best:out,nbAll,neigh:N.slice(0,5).map(([d,m])=>({home:m.home,away:m.away,league:m.league,t:m.t,score:m.h+'–'+m.a,d})),fpSame,lgSame,maxD:N.length?N[N.length-1][0]:0,
+ return {q,best:out,nbAll,neigh:N.slice(0,show).map(([d,m])=>({home:m.home,away:m.away,league:m.league,t:m.t,h:m.h,a:m.a,score:m.h+'–'+m.a,d,site:m.siteIds||[]})),fpSame,lgSame,maxD:N.length?N[N.length-1][0]:0,
   nb:{hgf:avg('fh','gf'),hga:avg('fh','ga'),agf:avg('fa','gf'),aga:avg('fa','ga')}};}
 // Bugünün maçlarından sorgu nesnesi: sitenin 3 öne çıkan tahmini + skorlardan takım özellikleri
 export function simTodayQueries(I,rows,now=Date.now()){return rows.filter(r=>Date.parse(r.date)>now).map(r=>{const [th,ta]=simTeams(r.url),fp={},tr={};
  for(const s of r.selections||[]){const c=simCat(s.market);if(c&&!fp[c]){fp[c]=s.market+'/'+s.predicted;tr[c]={t:s.trust,x:s.trustX,id:SIM_SITE[s.market+'/'+s.predicted]};}}
  return {url:r.url,home:r.home,away:r.away,league:r.league||'',date:r.date,t:Date.parse(r.date),th,ta,fp,tr,siteIds:Object.values(tr).map(x=>x.id).filter(Boolean),vh:simTeamFeat(I.T.get('H:'+th)),va:simTeamFeat(I.T.get('A:'+ta)),fh:simTeamFeat(I.T.get(th)),fa:simTeamFeat(I.T.get(ta))};});}
 // Kuponları kurar: her maçtan en iyi tür, sonra en güvenilir maçlar
-export function simCoupons(results,{size=4,count=1,minRate=0}={}){const P=results.map(r=>{const b=r.best[0];return b&&b.rate>=minRate?{r,b}:null;}).filter(Boolean).sort((x,y)=>y.b.lb-x.b.lb);
+export function simPick(r,minS=0){const C=r.best.filter(x=>x.rateS*100>=minS-1e-9);if(!C.length)return null;return minS>0?[...C].sort((a,b)=>b.rateS-a.rateS||b.lb-a.lb)[0]:C[0];}
+export function simCoupons(results,{size=4,count=1,minS=0}={}){const key=b=>minS>0?b.rateS*10+b.lb:b.lb;const P=results.map(r=>{const b=simPick(r,minS);return b?{r,b}:null;}).filter(Boolean).sort((x,y)=>key(y.b)-key(x.b));
  const C=[];for(let i=0;i<count;i++){const c=P.slice(i*size,(i+1)*size);if(c.length<size)break;C.push(c);}return C;}
 // Geçmiş günlerde aynı yöntemi, yalnız o günden önceki veriyle dener
-export async function simBacktest(I,{days=14,size=4,count=1,K=100,types=SIM_DEFAULT,tz='Europe/Istanbul',onDay}={}){
+export function simDayQueries(I,day,tz='Europe/Istanbul'){const dk=t=>new Date(t).toLocaleDateString('sv-SE',{timeZone:tz});const Q=I.L.filter(m=>dk(m.t)===day);return {Q:Q.map(m=>({...m,siteIds:m.siteIds||[]})),start:Q.length?Math.min(...Q.map(m=>m.t)):0};}
+export function simPastDays(I,n=30,tz='Europe/Istanbul'){const dk=t=>new Date(t).toLocaleDateString('sv-SE',{timeZone:tz});return [...new Set(I.L.map(m=>dk(m.t)))].sort().slice(-n);}
+export async function simBacktest(I,{days=14,size=4,count=1,K=100,types=SIM_DEFAULT,show=5,minS=0,tz='Europe/Istanbul',onDay}={}){
  const dk=t=>new Date(t).toLocaleDateString('sv-SE',{timeZone:tz}),byDay=new Map();for(const m of I.L){const d=dk(m.t);if(!byDay.has(d))byDay.set(d,[]);byDay.get(d).push(m);}
  const D=[...byDay.keys()].sort().slice(-days),out=[];
- for(const d of D){const Q=byDay.get(d),start=Math.min(...Q.map(m=>m.t));const R=Q.map(m=>simQuery(I,{...m,siteIds:m.siteIds||[]},{K,before:start,types}));const C=simCoupons(R,{size,count});
-  const cs=C.map(c=>({legs:c.map(({r,b})=>{const m=r.q,f=DT.get(b.k).f;return {home:m.home,away:m.away,k:b.k,rate:b.rate,won:f(m.h,m.a),score:m.h+'–'+m.a};})})).map(c=>({...c,won:c.legs.every(l=>l.won)}));
+ for(const d of D){const Q=byDay.get(d),start=Math.min(...Q.map(m=>m.t));const R=Q.map(m=>simQuery(I,{...m,siteIds:m.siteIds||[]},{K,before:start,types,show}));const C=simCoupons(R,{size,count,minS});
+  const cs=C.map(c=>({legs:c.map(({r,b})=>{const m=r.q,f=DT.get(b.k).f;return {home:m.home,away:m.away,k:b.k,rate:b.rate,rateS:b.rateS,won:f(m.h,m.a),score:m.h+'–'+m.a};})})).map(c=>({...c,won:c.legs.every(l=>l.won)}));
   out.push({day:d,n:Q.length,coupons:cs});if(onDay)await onDay(out.length,D.length);}
  return out;}
 // Başarı tablosu: sitenin bu türü verdiğinde tutma oranı + bütün maçlarda gerçekleşme oranı
