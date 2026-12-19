@@ -675,7 +675,7 @@ export function archiveSearch(S,body,preset){
  return {...base,matches,listMatches,settings:{...base.settings,filterName:preset.name??base.settings.filterName,arms:arms.map(a=>({types:a.types,label:a.label,rate:a.rate}))},checked:res.reduce((n,x)=>n+(x.r.checked||0),0)};
 }
 function archiveSearch1(S,body,preset){
- const now=Date.now(),today=istDay.format(now);
+ const now=Number.isFinite(body?.now)?body.now:Date.now(),today=istDay.format(now);
  const validDay=v=>typeof v==='string'&&/^\d{4}-\d\d-\d\d$/.test(v)&&Number.isFinite(Date.parse(v+'T00:00:00Z'))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v;
  if(body.analysisDate!==undefined&&!validDay(body.analysisDate))throw new Error('Geçerli bir analiz tarihi seçin.');
  const analysisDate=body.analysisDate??today,historicalDay=analysisDate<today;
@@ -1338,9 +1338,9 @@ export function archiveProfile(records,days,need=100){
 }
 
 // ---- Günlük takip (daily records of "ana filtre" searches) ----
-export function dailyRecord(S,preset,day){
+export function dailyRecord(S,preset,day,now){
  preset={...preset,lockOn:false,historyFilter:preset.historyFilter||undefined,minScore:preset.minScore??undefined,excludeTypes:preset.excludeTypes||[],ids:preset.ids||[],reference:preset.reference||{}};
- let r;try{r=archiveSearch(S,{analysisDate:day},preset);}catch(e){return {presetId:preset.id,name:preset.name,day,count:0,legs:[],note:'Arama yapılamadı: '+e.message};}
+ let r;try{r=archiveSearch(S,{analysisDate:day,...(Number.isFinite(now)?{now}:{})},preset);}catch(e){return {presetId:preset.id,name:preset.name,day,count:0,legs:[],note:'Arama yapılamadı: '+e.message};}
  const k=p=>p.market+'/'+p.predicted,list=new Map(r.listMatches.map(m=>[m.id,m]));
  const legs=[];
  for(const m of r.matches){const lm=list.get(m.id);if(!lm?.firstPick)continue;
