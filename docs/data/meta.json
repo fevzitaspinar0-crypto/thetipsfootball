@@ -1,17 +1,17 @@
 {
- "runAt": "2026-12-18T23:42:01.500Z",
+ "runAt": "2026-12-19T00:05:23.412Z",
  "errors": [],
  "history": {
-  "checkedAt": "2026-12-18T23:42:01.500Z",
+  "checkedAt": "2026-12-19T00:05:23.412Z",
   "rows": 58971,
   "latestKickoff": "2026-12-18T20:15:00+00:00",
   "ok": true
  },
  "results": {
-  "checkedAt": "2026-12-18T23:42:01.500Z",
+  "checkedAt": "2026-12-19T00:05:23.412Z",
   "onPage": 140,
-  "stored": 1000,
-  "newOrChanged": 30,
+  "stored": 993,
+  "newOrChanged": 4,
   "ok": true
  }
 }
