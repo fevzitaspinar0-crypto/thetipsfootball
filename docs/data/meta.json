@@ -1,17 +1,17 @@
 {
- "runAt": "2027-01-02T06:08:26.881Z",
+ "runAt": "2027-01-02T13:41:04.972Z",
  "errors": [],
  "history": {
-  "checkedAt": "2027-01-02T06:08:26.881Z",
-  "rows": 65651,
-  "latestKickoff": "2027-01-01T20:00:00+00:00",
+  "checkedAt": "2027-01-02T13:41:04.972Z",
+  "rows": 65673,
+  "latestKickoff": "2027-01-02T09:00:00+00:00",
   "ok": true
  },
  "results": {
-  "checkedAt": "2027-01-02T06:08:26.881Z",
-  "onPage": 70,
-  "stored": 830,
-  "newOrChanged": 6,
+  "checkedAt": "2027-01-02T13:41:04.972Z",
+  "onPage": 72,
+  "stored": 832,
+  "newOrChanged": 8,
   "ok": true
  }
 }
